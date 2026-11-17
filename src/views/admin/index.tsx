@@ -60,6 +60,7 @@ import { Separator } from '@/components/ui/separator'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { AdminSupplyConsole } from '@/components/admin/supply-console'
 import { AdminRevenueDashboard } from '@/components/admin/revenue-dashboard'
+import { AdminSpotlight } from '@/components/spotlight/admin-spotlight'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -85,7 +86,7 @@ const PIE_COLORS = ['#315E4B', '#D9B878', '#7FA08E', '#6E6E67', '#B0A284', '#5C8
 
 const TABS = [
   'overview', 'applications', 'verification', 'listings', 'users', 'staff', 'reports', 'billing',
-  'campaigns', 'partners', 'support', 'notifications', 'settings', 'audit',
+  'campaigns', 'spotlight', 'partners', 'support', 'notifications', 'settings', 'audit',
   'supply', 'revenue', 'demo',
 ] as const
 type TabKey = (typeof TABS)[number]
@@ -100,6 +101,7 @@ const TAB_LABELS: Record<TabKey, string> = {
   reports: 'Reports',
   billing: 'Billing',
   campaigns: 'Campaigns',
+  spotlight: 'Spotlight',
   partners: 'Partners',
   support: 'Support',
   notifications: 'Notifications',
@@ -129,6 +131,10 @@ const TAB_ROLES: Partial<Record<TabKey, readonly string[]>> = {
   demo: ['ADMIN', 'FOUNDER'],
   // GET /api/admin/revenue requires the FINANCE tier: keep the nav in step.
   revenue: ['FINANCE', 'ADMIN', 'FOUNDER'],
+  // 'campaigns' and 'spotlight' carry no extra gate (visible to all staff —
+  // the view root already requires a staff role). GET /api/admin/spotlight is
+  // staff-only and PATCH /api/admin/spotlight/settings is ADMIN|FOUNDER-only;
+  // the Spotlight tab renders a disabled "Admin/Founder only" state for others.
 }
 
 /** Tabs that surface real personal, financial or security data: the server
@@ -533,6 +539,7 @@ export default function View() {
           {tab === 'reports' && <ReportsTab />}
           {tab === 'billing' && <BillingTab user={user} />}
           {tab === 'campaigns' && <CampaignsTab />}
+          {tab === 'spotlight' && <AdminSpotlight />}
           {tab === 'partners' && <PartnersTab />}
           {tab === 'support' && <SupportTab />}
           {tab === 'notifications' && <NotificationsTab user={user} />}

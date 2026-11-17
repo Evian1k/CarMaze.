@@ -7,6 +7,8 @@ import { rateLimit } from '@/lib/rate-limit'
 import { audit } from '@/lib/audit'
 import { db } from '@/lib/db'
 import { scanStoredFile } from '@/lib/malware-scan'
+import { parseMp4DurationMs } from '@/lib/video-meta'
+import { SPOTLIGHT_MAX_VIDEO_MS, SPOTLIGHT_MIN_VIDEO_MS } from '@/lib/spotlight'
 
 /**
  * POST /api/upload — the single secure upload endpoint for the whole app.
@@ -18,7 +20,11 @@ import { scanStoredFile } from '@/lib/malware-scan'
  *   kind 'evidence'      → PRIVATE file   (/api/files/<name>): owner/staff/case
  *                                             participants, 1-year access expiry,
  *                                             every view/denial audit-logged
- *   → 201 { url, name, size, kind, scanStatus, viewable }
+ *   kind 'spotlight'     → PUBLIC ad media (/api/spotlight/media/<name>):
+ *                          images (JPG/PNG/WEBP) OR MP4 video ≤ SPOTLIGHT_MAX
+ *                          with server-parsed duration; videos fail closed
+ *                          until a scan verdict or staff approval
+ *   → 201 { url, name, size, kind, scanStatus, viewable, durationMs? }
  *
  * Security posture:
  *  - authenticated; 60 uploads / 15 min per user (+IP)
@@ -57,11 +63,14 @@ const QUARANTINE_DIR = path.join(process.cwd(), 'data', 'quarantine')
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+// Spotlight advertising video: short, professionally optimised clips.
+const MAX_SPOTLIGHT_IMAGE_BYTES = 8 * 1024 * 1024
+const MAX_SPOTLIGHT_VIDEO_BYTES = 48 * 1024 * 1024
 const RATE_LIMIT = 60
 const RATE_WINDOW_MS = 15 * 60 * 1000
 const EVIDENCE_ACCESS_DAYS = 365
 
-type Sniffed = 'png' | 'jpeg' | 'webp' | 'pdf'
+type Sniffed = 'png' | 'jpeg' | 'webp' | 'pdf' | 'mp4'
 
 /** Actual type from magic bytes only — the client's declared type is never trusted. */
 function sniff(buf: Uint8Array): Sniffed | null {
@@ -77,11 +86,17 @@ function sniff(buf: Uint8Array): Sniffed | null {
     buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
   ) return 'webp'
   if (buf.length >= 5 && buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46 && buf[4] === 0x2d) return 'pdf' // "%PDF-"
+  // MP4/ISO-BMFF: bytes 4..8 are the `ftyp` brand box. WEBM (0x1A45DFA3) is
+  // deliberately NOT accepted — Spotlight v1 supports MP4 only.
+  if (
+    buf.length >= 12 &&
+    buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70 // "ftyp"
+  ) return 'mp4'
   return null
 }
 
-const EXT: Record<Sniffed, string> = { png: 'png', jpeg: 'jpg', webp: 'webp', pdf: 'pdf' }
-const MIME_OF: Record<Sniffed, string> = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' }
+const EXT: Record<Sniffed, string> = { png: 'png', jpeg: 'jpg', webp: 'webp', pdf: 'pdf', mp4: 'mp4' }
+const MIME_OF: Record<Sniffed, string> = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf', mp4: 'video/mp4' }
 
 /** Declared MIME → canonical kind. `image/jpg` is normalised to jpeg. */
 const DECLARED: Record<string, Sniffed> = {
@@ -90,6 +105,8 @@ const DECLARED: Record<string, Sniffed> = {
   'image/jpg': 'jpeg',
   'image/webp': 'webp',
   'application/pdf': 'pdf',
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mp4', // some cameras declare .mov-branded mp4 as quicktime; bytes still decide
 }
 
 /**
@@ -127,11 +144,12 @@ export const POST = route(async (req: NextRequest) => {
   }
 
   const rawKind = String(fd.get('kind') ?? '').trim().toLowerCase()
-  if (rawKind !== '' && rawKind !== 'image' && rawKind !== 'document' && rawKind !== 'evidence') {
-    throw new ApiError(400, 'INVALID_KIND', 'Upload kind must be "image", "document" or "evidence".')
+  if (rawKind !== '' && rawKind !== 'image' && rawKind !== 'document' && rawKind !== 'evidence' && rawKind !== 'spotlight') {
+    throw new ApiError(400, 'INVALID_KIND', 'Upload kind must be "image", "document", "evidence" or "spotlight".')
   }
   const isEvidence = rawKind === 'evidence'
   const isDocument = rawKind === 'document'
+  const isSpotlight = rawKind === 'spotlight'
   const isPrivate = isDocument || isEvidence
 
   const file = fd.get('file')
@@ -139,25 +157,42 @@ export const POST = route(async (req: NextRequest) => {
     throw new ApiError(400, 'NO_FILE', 'Attach a file to upload.')
   }
 
-  const cap = isPrivate ? MAX_DOCUMENT_BYTES : MAX_IMAGE_BYTES
+  const cap = isSpotlight
+    ? MAX_SPOTLIGHT_VIDEO_BYTES // single generous ceiling; exact per-type cap below
+    : isPrivate
+      ? MAX_DOCUMENT_BYTES
+      : MAX_IMAGE_BYTES
   if (file.size > cap) {
-    throw new ApiError(413, 'FILE_TOO_LARGE', `File exceeds the ${Math.floor(cap / (1024 * 1024))} MB limit for ${isEvidence ? 'evidence' : isDocument ? 'documents' : 'images'}.`)
+    throw new ApiError(413, 'FILE_TOO_LARGE', `File exceeds the ${Math.floor(cap / (1024 * 1024))} MB limit for ${isSpotlight ? 'Spotlight media' : isEvidence ? 'evidence' : isDocument ? 'documents' : 'images'}.`)
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer())
   if (bytes.byteLength > cap) {
-    throw new ApiError(413, 'FILE_TOO_LARGE', `File exceeds the ${Math.floor(cap / (1024 * 1024))} MB limit for ${isEvidence ? 'evidence' : isDocument ? 'documents' : 'images'}.`)
+    throw new ApiError(413, 'FILE_TOO_LARGE', `File exceeds the ${Math.floor(cap / (1024 * 1024))} MB limit for ${isSpotlight ? 'Spotlight media' : isEvidence ? 'evidence' : isDocument ? 'documents' : 'images'}.`)
   }
 
   const actual = sniff(bytes)
   if (!actual) {
-    throw new ApiError(415, 'UNSUPPORTED_TYPE', 'Unsupported file content. Allowed: JPG, PNG, WEBP images' + (isPrivate ? ' and PDF documents.' : '.'))
+    throw new ApiError(415, 'UNSUPPORTED_TYPE', 'Unsupported file content. Allowed: JPG, PNG, WEBP images' + (isPrivate ? ', PDF documents' : '') + (isSpotlight ? ', MP4 video (Spotlight)' : '') + '.')
   }
 
-  // Images only for public media; PDFs additionally allowed for private kinds.
-  const allowed: Sniffed[] = isPrivate ? ['png', 'jpeg', 'webp', 'pdf'] : ['png', 'jpeg', 'webp']
+  // Images only for public media; PDFs additionally for private kinds;
+  // Spotlight accepts inert images AND MP4 video (short advertising clips).
+  const allowed: Sniffed[] = isSpotlight
+    ? ['png', 'jpeg', 'webp', 'mp4']
+    : isPrivate
+      ? ['png', 'jpeg', 'webp', 'pdf']
+      : ['png', 'jpeg', 'webp']
   if (!allowed.includes(actual)) {
     throw new ApiError(415, 'UNSUPPORTED_TYPE', 'This file type is not allowed for this upload kind.')
+  }
+
+  // Spotlight per-type size caps: video is far larger than inert images.
+  if (isSpotlight && actual === 'mp4' && bytes.byteLength > MAX_SPOTLIGHT_VIDEO_BYTES) {
+    throw new ApiError(413, 'FILE_TOO_LARGE', `Spotlight video exceeds the ${Math.floor(MAX_SPOTLIGHT_VIDEO_BYTES / (1024 * 1024))} MB limit.`)
+  }
+  if (isSpotlight && actual !== 'mp4' && bytes.byteLength > MAX_SPOTLIGHT_IMAGE_BYTES) {
+    throw new ApiError(413, 'FILE_TOO_LARGE', `Spotlight image exceeds the ${Math.floor(MAX_SPOTLIGHT_IMAGE_BYTES / (1024 * 1024))} MB limit.`)
   }
 
   const declaredRaw = (file.type || '').split(';')[0].trim().toLowerCase()
@@ -183,15 +218,30 @@ export const POST = route(async (req: NextRequest) => {
 
   const purpose = String(fd.get('purpose') ?? '').trim().slice(0, 120)
 
+  // Spotlight MP4: server-parsed duration — the client-declared duration is
+  // never trusted. Videos outside the advertising window bounds are refused.
+  let spotlightVideoDurationMs: number | null = null
+  if (isSpotlight && actual === 'mp4') {
+    const meta = parseMp4DurationMs(bytes)
+    if (!meta || meta.durationMs < SPOTLIGHT_MIN_VIDEO_MS || meta.durationMs > SPOTLIGHT_MAX_VIDEO_MS) {
+      throw new ApiError(415, 'VIDEO_DURATION_INVALID', `Spotlight videos must be between ${Math.round(SPOTLIGHT_MIN_VIDEO_MS / 1000)} and ${Math.round(SPOTLIGHT_MAX_VIDEO_MS / 1000)} seconds (server-verified).`)
+    }
+    spotlightVideoDurationMs = meta.durationMs
+  }
+
   // Server-generated name: <userId>.<16hex>.<ext> — the serving routes'
   // regexes whitelist exactly this shape, so the stored name cannot smuggle
   // a traversal or a double extension.
-  const kindLabel = isEvidence ? 'EVIDENCE' : isDocument ? 'DOCUMENT' : 'IMAGE'
+  const kindLabel = isEvidence ? 'EVIDENCE' : isDocument ? 'DOCUMENT' : isSpotlight ? (actual === 'mp4' ? 'VIDEO' : 'IMAGE') : 'IMAGE'
   const accessKind = isEvidence ? 'EVIDENCE' : isPrivate ? 'PRIVATE_DOC' : 'PUBLIC'
   const visibility = isPrivate ? 'PRIVATE' : 'PUBLIC'
-  const pdfQuarantined = actual === 'pdf' // PDFs fail closed until scanned/approved
+  // PDFs fail closed until scanned/approved; Spotlight VIDEOS do too (the
+  // active-content class for ads). Spotlight images are inert by magic bytes.
+  const pdfQuarantined = actual === 'pdf'
+  const spotlightVideoQuarantined = isSpotlight && actual === 'mp4'
+  const scanGate = pdfQuarantined || spotlightVideoQuarantined
 
-  const writeDir = pdfQuarantined ? QUARANTINE_DIR : isPrivate ? PRIVATE_DIR : PUBLIC_DIR
+  const writeDir = scanGate ? QUARANTINE_DIR : isPrivate ? PRIVATE_DIR : PUBLIC_DIR
   await mkdir(writeDir, { recursive: true })
 
   let fileName = ''
@@ -212,7 +262,7 @@ export const POST = route(async (req: NextRequest) => {
     throw new ApiError(500, 'UPLOAD_FAILED', 'Could not store the file. Please try again.')
   }
 
-  const finalUrl = `${isPrivate ? '/api/files' : '/api/media'}/${fileName}`
+  const finalUrl = `${isPrivate ? '/api/files' : isSpotlight ? '/api/spotlight/media' : '/api/media'}/${fileName}`
 
   // ── Malware scan (real scanner when installed; honest fail-closed states
   // when not). Never throws: every verdict is mapped below. ──
@@ -230,8 +280,9 @@ export const POST = route(async (req: NextRequest) => {
     scannerUsed = verdict.scanner
     infected = true
   } else if (verdict.status === 'SCAN_ERROR') {
-    // Fail closed for the active-content class (PDFs): they stay locked.
-    // Inert images keep serving with the honest SCAN_ERROR on record.
+    // Fail closed for the active-content class (PDFs + Spotlight videos):
+    // they stay locked. Inert images keep serving with the honest SCAN_ERROR
+    // on record.
     scanStatus = 'SCAN_ERROR'
   } else {
     scanStatus = 'SCANNER_UNAVAILABLE'
@@ -268,12 +319,13 @@ export const POST = route(async (req: NextRequest) => {
     throw new ApiError(415, 'UNSAFE_FILE_REFUSED', 'The file failed the malware scan and was not accepted.')
   }
 
-  // PDF clean-scan release: move the bytes out of quarantine right away.
-  if (pdfQuarantined && scanStatus === 'CLEAN') {
-    await rename(storedPath, path.join(PRIVATE_DIR, fileName)).catch(() => null)
+  // PDF / Spotlight-video clean-scan release: move the bytes out of
+  // quarantine right away.
+  if (scanGate && scanStatus === 'CLEAN') {
+    await rename(storedPath, path.join(isPrivate ? PRIVATE_DIR : PUBLIC_DIR, fileName)).catch(() => null)
   }
 
-  const quarantined = pdfQuarantined && !['CLEAN'].includes(scanStatus)
+  const quarantined = scanGate && !['CLEAN'].includes(scanStatus)
   const viewable = !quarantined
 
   try {
@@ -318,7 +370,7 @@ export const POST = route(async (req: NextRequest) => {
   })
 
   return NextResponse.json(
-    { url: finalUrl, name: fileName, size: bytes.byteLength, kind: kindLabel, scanStatus, viewable },
+    { url: finalUrl, name: fileName, size: bytes.byteLength, kind: kindLabel, scanStatus, viewable, ...(spotlightVideoDurationMs ? { durationMs: spotlightVideoDurationMs } : {}) },
     { status: 201 }
   )
 })

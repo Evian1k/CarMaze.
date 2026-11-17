@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
 import { notify, notifyMany } from '@/lib/notify'
+import { getSpotlightState } from '@/lib/spotlight'
 
 /**
  * Application SLA sweep — the follow-up engine for dealer/garage applications.
@@ -268,4 +269,21 @@ export async function runEvidenceRetentionSweep(graceDays = 90): Promise<{ delet
     deleted++
   }
   return { deleted }
+}
+
+/**
+ * CARMAZE SPOTLIGHT rotation sweep — keeps the server-authoritative schedule
+ * materialised even with zero traffic: the next rotation window is created,
+ * exhausted campaigns flip ENDED, and mid-window-ineligible campaigns are
+ * closed as SKIPPED. All decisions happen inside src/lib/spotlight.ts
+ * (single serialized transaction), so this sweep is safe to run every 60s
+ * alongside visitor GETs. Every slot assignment is audit-logged there.
+ */
+export async function runSpotlightSlotSweep(): Promise<{ assigned: boolean }> {
+  try {
+    const state = await getSpotlightState()
+    return { assigned: state.active !== null }
+  } catch {
+    return { assigned: false }
+  }
 }

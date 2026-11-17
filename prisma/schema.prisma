@@ -488,6 +488,7 @@ model Org {
   invoices   Invoice[]
   subscription Subscription?
   campaigns  Campaign[]
+  spotlightCampaigns SpotlightCampaign[]
 
   // ── Storefront (public business page) ──
   logoUrl         String?
@@ -2160,4 +2161,97 @@ model FileAccessLog {
 
   @@index([uploadRecordId, createdAt])
   @@index([viewerId, createdAt])
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CARMAZE SPOTLIGHT — premium homepage advertising platform.
+//
+// Distinct from the listing-promotion `Campaign` model above: Spotlight is a
+// server-authoritative homepage hero rotation. Each approved advertiser
+// receives fixed rotation windows (default 30 minutes, admin-configurable);
+// every visitor sees the same campaign for the same window because windows
+// are materialised as SpotlightSlot rows in the database — never derived
+// from browser timers. Display requires ALL of: admin approval (status
+// APPROVED), a real payment grant or an audited admin grant (compGranted),
+// and remaining slots. Unpaid campaigns are never displayed.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// Configurable advertising packages (prices live in the DB, never hardcoded).
+model SpotlightPackage {
+  code        String   @id
+  name        String
+  slots       Int      // number of rotation windows granted on payment
+  priceMinor  Int
+  currency    String   @default("KES")
+  description String?
+  active      Boolean  @default(true)
+  sortRank    Int      @default(0)
+  createdAt   DateTime @default(now())
+}
+
+// One advertiser campaign: creative + review state + slot accounting.
+model SpotlightCampaign {
+  id                String    @id @default(cuid())
+  refCode           String    @unique
+  orgId             String
+  org               Org       @relation(fields: [orgId], references: [id])
+  title             String
+  message           String
+  ctaLabel          String
+  destinationUrl    String    // validated internal hash-route owned by the org
+  mediaKind         String    // VIDEO | IMAGE
+  mediaUrl          String    // /api/spotlight/media/<name> (scan-gated)
+  posterUrl         String?   // required for VIDEO (reduced-motion / fallback)
+  durationMs        Int?      // server-verified for MP4 at upload time
+  status            String    @default("DRAFT") // DRAFT|PENDING_REVIEW|APPROVED|REJECTED|PAUSED|CANCELLED|ENDED
+  statusReason      String?   // review note / rejection reason / pause note
+  reviewedById      String?
+  reviewedByName    String?
+  reviewedAt        DateTime?
+  submittedAt       DateTime?
+  priority          Int       @default(0) // higher = wins ties in rotation ordering
+  packageCode       String?
+  slotsTotal        Int       @default(0)
+  slotsUsed         Int       @default(0)
+  slotsRemaining    Int       @default(0)
+  paymentStatus     String    @default("UNPAID") // UNPAID|PENDING|PAID (roll-up of linked invoices)
+  invoiceId         String?   // latest linked invoice
+  compGranted       Boolean   @default(false) // slots manually granted by admins (audited)
+  scheduledStartsAt DateTime? // admin-set earliest time the campaign may enter rotation
+  lastShownAt       DateTime?
+  impressions       Int       @default(0)
+  clicks            Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  slots             SpotlightSlot[]
+
+  @@index([orgId])
+  @@index([status])
+  @@index([status, slotsRemaining])
+}
+
+// Materialised rotation windows — the rotation history / audit of exposure.
+// A slot is IMMUTABLE once created except being closed early as SKIPPED when
+// its campaign becomes ineligible (paused/cancelled) mid-window.
+model SpotlightSlot {
+  id         String            @id @default(cuid())
+  campaignId String
+  campaign   SpotlightCampaign @relation(fields: [campaignId], references: [id])
+  orgId      String
+  startsAt   DateTime
+  endsAt     DateTime
+  status     String            @default("ACTIVE") // ACTIVE|COMPLETED|SKIPPED
+  createdAt  DateTime          @default(now())
+
+  @@index([startsAt, endsAt])
+  @@index([campaignId])
+  @@index([orgId])
+}
+
+// Singleton scheduling configuration (row id is always "singleton").
+model SpotlightSettings {
+  id              String   @id @default("singleton")
+  slotMinutes     Int      @default(30)
+  rotationEnabled Boolean  @default(true)
+  updatedAt       DateTime @updatedAt
 }

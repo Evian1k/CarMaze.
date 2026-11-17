@@ -110,6 +110,39 @@ export async function activatePaidInvoiceTx(
     }
   }
 
+  // CARMAZE SPOTLIGHT: a confirmed payment GRANTS rotation windows. Nothing
+  // here invents exposure — the campaign only enters the server-side
+  // rotation once it also holds admin approval (status APPROVED).
+  if (invoice.type === 'SPOTLIGHT') {
+    const pkgMatch = /\[spotlight:([a-z0-9-]+)\]/i.exec(invoice.description)
+    const spotlightCampaign = await tx.spotlightCampaign.findFirst({ where: { invoiceId: invoice.id } })
+    if (spotlightCampaign && pkgMatch) {
+      const pkg = await tx.spotlightPackage.findUnique({ where: { code: pkgMatch[1] } })
+      const slots = pkg?.slots ?? 0
+      if (slots > 0) {
+        const updated = await tx.spotlightCampaign.update({
+          where: { id: spotlightCampaign.id },
+          data: {
+            slotsTotal: { increment: slots },
+            slotsRemaining: { increment: slots },
+            paymentStatus: 'PAID',
+            packageCode: pkgMatch[1],
+            // a real purchase revives an exhausted (ENDED) campaign
+            ...(spotlightCampaign.status === 'ENDED' ? { status: 'APPROVED' } : {}),
+          },
+        })
+        result.activatedCampaign = updated.refCode
+        const owners = await tx.orgMember.findMany({ where: { orgId: updated.orgId, role: { in: ['OWNER', 'MANAGER'] } }, select: { userId: true } })
+        queueNotify(notifyOutbox, owners.map((m) => m.userId), {
+          type: 'SPOTLIGHT_SLOTS_GRANTED',
+          title: `Spotlight windows active: ${updated.refCode}`,
+          body: `${slots} rotation windows were granted after payment confirmed (${invoice.refCode}).${updated.status === 'APPROVED' ? ' Your campaign will appear in the homepage rotation.' : ' The campaign still needs admin approval.'}`,
+          link: '/dealer?tab=spotlight',
+        })
+      }
+    }
+  }
+
   // Business membership: activate only on real payment confirmation.
   if (invoice.type === 'MEMBERSHIP') {
     const match = /\[membership:([^\]]+)\]/.exec(invoice.description)

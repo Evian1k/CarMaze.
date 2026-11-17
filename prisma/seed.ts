@@ -353,6 +353,21 @@ async function main() {
     ],
   })
 
+  // CARMAZE SPOTLIGHT advertising packages (homepage hero rotation).
+  // upsert so re-seeding never clobbers admin-edited prices.
+  const spotlightPackages = [
+    { code: 'spotlight-starter', name: 'Spotlight Starter', slots: 10, priceMinor: 100000, description: '10 rotation windows on the CARMAZE homepage hero (30 minutes each by default).', sortRank: 1 },
+    { code: 'spotlight-growth', name: 'Spotlight Growth', slots: 40, priceMinor: 350000, description: '40 rotation windows with priority ordering in the rotation queue.', sortRank: 2 },
+    { code: 'spotlight-premium', name: 'Spotlight Premium', slots: 120, priceMinor: 900000, description: '120 rotation windows, highest priority placement and full campaign analytics.', sortRank: 3 },
+  ]
+  for (const p of spotlightPackages) {
+    await db.spotlightPackage.upsert({
+      where: { code: p.code },
+      update: {},
+      create: { ...p, currency: 'KES', active: true },
+    })
+  }
+
   // ── Subscriptions + paid invoices (real revenue records) ──
   await db.subscription.createMany({
     data: [

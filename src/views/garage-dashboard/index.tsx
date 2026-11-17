@@ -10,7 +10,7 @@ import {
   Wrench, MapPin, Star, Plus, Pencil, Send, CalendarClock, Play, CheckCircle2, XCircle,
   ClipboardList, ShieldCheck, Building2, FileText, Upload, MessageSquareText, Settings2, RefreshCw,
   Inbox, ClipboardCheck, KeyRound, PackageCheck, Gauge, StickyNote, Ban, CarFront, Loader2,
-  ShoppingCart, Package, GitBranch, Users,
+  ShoppingCart, Package, GitBranch, Users, Megaphone,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,7 @@ import { MessagesTab, useUnreadConversations } from '@/components/messaging/conv
 import { PromotionsSection } from '@/components/billing/promotions-section'
 import { BranchManager } from '@/components/branches/branch-manager'
 import { MembershipsManager } from '@/components/biz/memberships-manager'
+import { SpotlightCampaignManager } from '@/components/spotlight/campaign-manager'
 import { useAuth } from '@/stores/auth'
 import { navigate, apiGet, apiSend, apiUpload, buildQuery } from '@/lib/client'
 import { useHashRoute } from '@/hooks/use-hash-route'
@@ -174,7 +175,7 @@ function Dashboard({ garages, activeGarage, activeOrgId, onOrgChange, initialTab
   initialTab: string
   onRefresh: () => void
 }) {
-  const TABS = ['overview', 'services', 'requests', 'quotes', 'bookings', 'custody', 'procurement', 'branches', 'memberships', 'inbox', 'reviews', 'profile'] as const
+  const TABS = ['overview', 'services', 'requests', 'quotes', 'bookings', 'custody', 'procurement', 'branches', 'memberships', 'inbox', 'reviews', 'spotlight', 'profile'] as const
   const [tab, setTab] = useState<string>(TABS.includes(initialTab as (typeof TABS)[number]) ? initialTab : 'overview')
   const unreadMessages = useUnreadConversations('org')
   // Role awareness: the server rejects owner/manager-only mutations for staff
@@ -233,6 +234,9 @@ function Dashboard({ garages, activeGarage, activeOrgId, onOrgChange, initialTab
             )}
           </TabsTrigger>
           <TabsTrigger value="reviews" className="gap-1.5"><MessageSquareText className="h-4 w-4" /> Reviews</TabsTrigger>
+          {isOrgAdmin && (
+            <TabsTrigger value="spotlight" className="gap-1.5"><Megaphone className="h-4 w-4" /> Spotlight</TabsTrigger>
+          )}
           <TabsTrigger value="profile" className="gap-1.5"><Settings2 className="h-4 w-4" /> Profile</TabsTrigger>
         </TabsList>
 
@@ -258,6 +262,17 @@ function Dashboard({ garages, activeGarage, activeOrgId, onOrgChange, initialTab
         <TabsContent value="memberships" className="mt-4"><FadeIn><MembershipsManager orgId={activeOrgId} orgType="GARAGE" /></FadeIn></TabsContent>
         <TabsContent value="inbox" className="mt-4"><FadeIn><MessagesTab scope="org" /></FadeIn></TabsContent>
         <TabsContent value="reviews" className="mt-4"><ReviewsTab orgId={activeOrgId} rating={activeGarage.rating} /></TabsContent>
+        <TabsContent value="spotlight" className="mt-4">
+          <FadeIn>
+            {isOrgAdmin ? <SpotlightCampaignManager key={activeOrgId} orgId={activeOrgId} orgType="GARAGE" /> : (
+              <Card>
+                <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                  Spotlight advertising is managed by the garage owner or a manager.
+                </CardContent>
+              </Card>
+            )}
+          </FadeIn>
+        </TabsContent>
         <TabsContent value="profile" className="mt-4">
           {isOrgAdmin ? (
             <div className="space-y-6">

@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Card, CardContent } from '@/components/ui/card'
 import { VehicleCard, type VehicleCardData } from '@/components/marketplace/vehicle-card'
+import { HeroSpotlight } from '@/components/spotlight/hero-spotlight'
 import { CountUp, Reveal, Stagger, StaggerItem, WordRise } from '@/components/motion/reveal'
 import { navigate, buildQuery, apiGet } from '@/lib/client'
 import { BODY_TYPES, KENYA_COUNTIES } from '@/lib/format'
@@ -108,7 +109,9 @@ export default function HomeView() {
             <div className="cmz-headlight absolute -top-1/4 left-0 h-[150%] w-48 bg-gradient-to-r from-transparent via-white/6 to-transparent blur-lg" />
           </div>
         )}
-        <motion.div style={{ y: fgY, opacity: fgFade }} className="relative mx-auto flex w-full max-w-7xl flex-col justify-center px-4 py-16 sm:px-6 sm:py-24 lg:py-32">
+        {/* z-10 keeps the hero copy/search/stats above the Spotlight ad media
+            layer (rendered last, z-auto) while staying clickable. */}
+        <motion.div style={{ y: fgY, opacity: fgFade }} className="relative z-10 mx-auto flex w-full max-w-7xl flex-col justify-center px-4 py-16 sm:px-6 sm:py-24 lg:py-32">
           <Badge className="cmz-float w-fit border-none bg-accent/90 text-accent-foreground">Kenya&apos;s connected automotive ecosystem</Badge>
           <h1 className="mt-4 max-w-2xl text-3xl font-bold leading-tight text-white sm:text-5xl">
             {headlineMain ? <WordRise text={headlineMain} delay={0.12} /> : null}
@@ -212,6 +215,9 @@ export default function HomeView() {
             </motion.dl>
           )}
         </motion.div>
+        {/* CARMAZE Spotlight: self-contained advertising layer that renders
+            nothing unless a paid slot is active (see the frozen contract). */}
+        <HeroSpotlight />
       </section>
 
       {/* ── Trust marquee ── */}

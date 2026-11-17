@@ -41,8 +41,9 @@ import { QuotesTab } from '@/components/supplier/quotes'
 import { WarehousesTab } from '@/components/supplier/warehouses'
 import { InventoryTab } from '@/components/supplier/inventory'
 import { BillingTab } from '@/components/supplier/billing'
+import { SpotlightCampaignManager } from '@/components/spotlight/campaign-manager'
 
-const TABS = ['overview', 'products', 'orders', 'consumer-orders', 'quotes', 'warehouses', 'inventory', 'billing'] as const
+const TABS = ['overview', 'products', 'orders', 'consumer-orders', 'quotes', 'warehouses', 'inventory', 'billing', 'spotlight'] as const
 type TabKey = (typeof TABS)[number]
 
 export default function View() {
@@ -193,6 +194,10 @@ function SupplierDashboard({ memberships, membership, activeOrgId, onOrgChange, 
   const org = membership.org
   const role = membership.role
 
+  // Spotlight advertising is an OWNER/MANAGER surface (matches the org roles
+  // the /api/spotlight/* endpoints enforce server-side).
+  const canSeeSpotlight = role === 'OWNER' || role === 'MANAGER'
+
   // Shared fetches: one request per tab switch group, reused by several tabs.
   const products = useFetch<{ products: ProductItem[] }>('/api/supply/products')
   const orders = useFetch<{ orders: OrderListItem[] }>(`/api/supply/orders?orgId=${activeOrgId}`)
@@ -261,6 +266,7 @@ function SupplierDashboard({ memberships, membership, activeOrgId, onOrgChange, 
             ['warehouses', 'Warehouses'],
             ['inventory', 'Inventory'],
             ['billing', 'Billing'],
+            ...(canSeeSpotlight ? [['spotlight', 'Spotlight'] as [TabKey, string]] : []),
           ] as [TabKey, string][]).map(([key, label]) => (
             <TabsTrigger key={key} value={key} className="min-h-9 shrink-0 gap-1.5 px-3">
               {key === 'consumer-orders' && <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -328,6 +334,13 @@ function SupplierDashboard({ memberships, membership, activeOrgId, onOrgChange, 
           <FadeIn>
             <BillingTab key={activeOrgId} />
           </FadeIn>
+        </TabsContent>
+        <TabsContent value="spotlight" className="mt-4">
+          {canSeeSpotlight ? (
+            <FadeIn>
+              <SpotlightCampaignManager key={activeOrgId} orgId={activeOrgId} orgType="SUPPLIER" />
+            </FadeIn>
+          ) : null}
         </TabsContent>
       </Tabs>
     </div>

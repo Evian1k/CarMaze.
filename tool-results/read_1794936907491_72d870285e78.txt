@@ -1,0 +1,664 @@
+     1→  1501→
+     2→  1502→// ───────────────────────── Deliveries & logistics ─────────────────────────
+     3→  1503→
+     4→  1504→model Delivery {
+     5→  1505→  id                String   @id @default(cuid())
+     6→  1506→  refCode           String   @unique
+     7→  1507→  orderId           String   @unique
+     8→  1508→  order             PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+     9→  1509→  method            String   // DIRECT | COLLECTION | MEETUP
+    10→  1510→  status            String   @default("ARRANGING")
+    11→  1511→  // ARRANGING | AGREED | DISPATCHED | IN_TRANSIT | DELIVERED | FAILED | CANCELLED | RETURN_PICKUP
+    12→  1512→  supplierBranchId  String?
+    13→  1513→  supplierBranch    OrgBranch? @relation("DeliverySupplierBranch", fields: [supplierBranchId], references: [id])
+    14→  1514→  meetupJson        String?  // JSON {lat,lng,address} — mutually agreed handover location
+    15→  1515→  meetupAgreedByGarage   Boolean @default(false)
+    16→  1516→  meetupAgreedBySupplier Boolean @default(false)
+    17→  1517→  scheduledFor      DateTime?
+    18→  1518→  windowLabel       String?  // e.g. "Morning (08:00–12:00)"
+    19→  1519→  courierName       String?  // supplier-owned | third-party courier name
+    20→  1520→  driverName        String?
+    21→  1521→  driverPhone       String?
+    22→  1522→  vehicleReg        String?
+    23→  1523→  deliveryRef       String?
+    24→  1524→  dispatchEvidence  String?  // JSON string[] of evidence urls
+    25→  1525→  dispatchedAt      DateTime?
+    26→  1526→  expectedAt        DateTime?
+    27→  1527→  otpHash           String?  // bcrypt hash of 6-digit handover OTP
+    28→  1528→  otpHint           String?  // last 2 digits for UX
+    29→  1529→  otpExpiresAt      DateTime? // absolute TTL for the handover OTP (issued at dispatch)
+    30→  1530→  qrToken           String?  @unique // LEGACY plaintext token — pre-hardening rows only; never written by new code
+    31→  1531→  qrTokenHash       String?  @unique // sha256(qrToken) — the only field verification consults
+    32→  1532→  qrTokenEnc        String?  // AES-256-GCM sealed raw token — garage-side QR rendering only
+    33→  1533→  deliveredAt       DateTime?
+    34→  1534→  handoverJson      String?  // JSON {garageConfirmedAt, supplierConfirmedAt, captureLocation, location, photos[]}
+    35→  1535→  garageConfirmAt   DateTime?
+    36→  1536→  supplierConfirmAt DateTime?
+    37→  1537→  failedReason      String?
+    38→  1538→  feeMinor          Int      @default(0)
+    39→  1539→  createdAt         DateTime @default(now())
+    40→  1540→  updatedAt         DateTime @updatedAt
+    41→  1541→
+    42→  1542→  events DeliveryEvent[]
+    43→  1543→
+    44→  1544→  @@index([status])
+    45→  1545→}
+    46→  1546→
+    47→  1547→model DeliveryEvent {
+    48→  1548→  id         String   @id @default(cuid())
+    49→  1549→  deliveryId String
+    50→  1550→  delivery   Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+    51→  1551→  type       String   // ARRANGED|LOCATION_PROPOSED|LOCATION_AGREED|DISPATCHED|IN_TRANSIT|DELIVERED|FAILED|CANCELLED|NOTE
+    52→  1552→  actorId    String?
+    53→  1553→  actorName  String
+    54→  1554→  actorSide  String   // GARAGE | SUPPLIER | SYSTEM
+    55→  1555→  note       String?
+    56→  1556→  createdAt  DateTime @default(now())
+    57→  1557→
+    58→  1558→  @@index([deliveryId, createdAt])
+    59→  1559→}
+    60→  1560→
+    61→  1561→// ───────────────── Protected payments, refunds, disputes ─────────────────
+    62→  1562→
+    63→  1563→model PaymentAuthorization {
+    64→  1564→  id             String   @id @default(cuid())
+    65→  1565→  refCode        String   @unique
+    66→  1566→  orderId        String   @unique
+    67→  1567→  order          PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+    68→  1568→  provider       String   @default("MPESA_DARAJA") // MPESA_DARAJA | MANUAL_RECONCILED
+    69→  1569→  // PROTECTED is set ONLY on provider confirmation (Daraja callback / staff reconciliation).
+    70→  1570→  // A dispatch confirmation alone can never set it.
+    71→  1571→  status         String   @default("PENDING") // PENDING | PROCESSING | PROTECTED | RELEASED | PARTIALLY_RELEASED | REFUNDED | FAILED | CANCELLED
+    72→  1572→  amountMinor    Int
+    73→  1573→  currency       String   @default("KES")
+    74→  1574→  checkoutRef    String?  @unique // provider transaction reference (CheckoutRequestID)
+    75→  1575→  phone          String?
+    76→  1576→  resultDesc     String?
+    77→  1577→  webhookEvents  String?  // JSON string[] of processed webhook event keys (idempotency)
+    78→  1578→  protectedAt    DateTime?
+    79→  1579→  releasedAmountMinor Int  @default(0)
+    80→  1580→  refundedAmountMinor Int  @default(0)
+    81→  1581→  releasedAt     DateTime?
+    82→  1582→  createdAt      DateTime @default(now())
+    83→  1583→  updatedAt      DateTime @updatedAt
+    84→  1584→
+    85→  1585→  @@index([status])
+    86→  1586→}
+    87→  1587→
+    88→  1588→model Refund {
+    89→  1589→  id             String   @id @default(cuid())
+    90→  1590→  refCode        String   @unique
+    91→  1591→  orderId        String
+    92→  1592→  order          PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+    93→  1593→  paymentAuthId  String?
+    94→  1594→  amountMinor    Int
+    95→  1595→  kind           String   // FULL | PARTIAL
+    96→  1596→  reason         String
+    97→  1597→  status         String   @default("REQUESTED") // REQUESTED | APPROVED | PROCESSED | REJECTED
+    98→  1598→  requestedById  String?
+    99→  1599→  processedBy    String?  // admin actor name
+   100→  1600→  processedAt    DateTime?
+   101→  1601→  providerRef    String?
+   102→  1602→  createdAt      DateTime @default(now())
+   103→  1603→
+   104→  1604→  @@index([orderId])
+   105→  1605→}
+   106→  1606→
+   107→  1607→// ── Supplier settlements ─────────────────────────────────────────────────
+   108→  1608→// Auditable payout ledger for released protected payments. A settlement is
+   109→  1609→// CREATED (PENDING) when a purchase order payment is RELEASED to the
+   110→  1610→// supplier's benefit; it becomes SETTLED only when a payout provider confirms
+   111→  1611→// the transfer or FINANCE records a manual reconciliation with a reference.
+   112→  1612→// No code path ever marks money as moved without that confirmation.
+   113→  1613→
+   114→  1614→model Settlement {
+   115→  1615→  id               String    @id @default(cuid())
+   116→  1616→  refCode          String    @unique
+   117→  1617→  orgId            String
+   118→  1618→  org              Org       @relation("SupplierSettlements", fields: [orgId], references: [id], onDelete: Cascade)
+   119→  1619→  orderId          String?
+   120→  1620→  order            PurchaseOrder? @relation("OrderSettlements", fields: [orderId], references: [id], onDelete: SetNull)
+   121→  1621→  kind             String    @default("PO_RELEASE") // PO_RELEASE | REFUND_ADJUSTMENT | MANUAL
+   122→  1622→  amountMinor      Int       // released gross amount this settlement covers
+   123→  1623→  commissionMinor  Int       @default(0) // platform commission deducted
+   124→  1624→  netMinor         Int       // amount owed to supplier = amountMinor - commissionMinor
+   125→  1625→  currency         String    @default("KES")
+   126→  1626→  status           String    @default("PENDING") // PENDING | PROCESSING | SETTLED | FAILED | ON_HOLD | CANCELLED
+   127→  1627→  provider         String?   // MPESA_B2C | MANUAL
+   128→  1628→  providerRef      String?   // provider conversation/receipt reference
+   129→  1629→  attempts         Int       @default(0)
+   130→  1630→  lastError        String?
+   131→  1631→  holdReason       String?
+   132→  1632→  reconciledById   String?
+   133→  1633→  reconciledByName String?
+   134→  1634→  reconciledNote   String?
+   135→  1635→  settledAt        DateTime?
+   136→  1636→  createdAt        DateTime  @default(now())
+   137→  1637→  updatedAt        DateTime  @updatedAt
+   138→  1638→  events           SettlementEvent[]
+   139→  1639→
+   140→  1640→  @@unique([orderId, kind]) // one payout row per (order, kind) — DB-enforced idempotency for release/settlement
+   141→  1641→  @@index([orgId, status])
+   142→  1642→  @@index([status, createdAt])
+   143→  1643→  @@index([orderId])
+   144→  1644→}
+   145→  1645→
+   146→  1646→model SettlementEvent {
+   147→  1647→  id           String     @id @default(cuid())
+   148→  1648→  settlementId String
+   149→  1649→  settlement   Settlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+   150→  1650→  type         String     // CREATED | PAYOUT_ATTEMPT | SETTLED | FAILED | HOLD | HOLD_RELEASED | CANCELLED | NOTE
+   151→  1651→  actorId      String?
+   152→  1652→  actorName    String?
+   153→  1653→  actorSide    String     @default("SYSTEM") // SYSTEM | FINANCE | ADMIN | SUPPLIER
+   154→  1654→  note         String?
+   155→  1655→  createdAt    DateTime   @default(now())
+   156→  1656→
+   157→  1657→  @@index([settlementId, createdAt])
+   158→  1658→}
+   159→  1659→
+   160→  1660→model Dispute {
+   161→  1661→  id             String   @id @default(cuid())
+   162→  1662→  refCode        String   @unique
+   163→  1663→  orderId        String?
+   164→  1664→  order          PurchaseOrder? @relation(fields: [orderId], references: [id], onDelete: Cascade)
+   165→  1665→  // Disputes can also be opened by consumers on their B2C parts orders.
+   166→  1666→  customerOrderId String?
+   167→  1667→  customerOrder  CustomerOrder? @relation("CustomerOrderDisputes", fields: [customerOrderId], references: [id], onDelete: Cascade)
+   168→  1668→  openedById     String
+   169→  1669→  openedBySide   String   // GARAGE | SUPPLIER | CUSTOMER
+   170→  1670→  reason         String   // MISSING_ITEMS|DAMAGED|WRONG_ITEM|COUNTERFEIT|NOT_RECEIVED|OTHER
+   171→  1671→  details        String
+   172→  1672→  evidence       String?  // JSON [{url,name,uploadedAt}]
+   173→  1673→  amountFrozenMinor Int?  // disputed amount frozen where provider supports it
+   174→  1674→  status         String   @default("OPEN") // OPEN | UNDER_REVIEW | RESOLVED | CLOSED
+   175→  1675→  resolution     String?  // REFUND_FULL | REFUND_PARTIAL | REPLACEMENT | REJECTED
+   176→  1676→  resolutionNote String?
+   177→  1677→  resolvedBy     String?
+   178→  1678→  resolvedAt     DateTime?
+   179→  1679→  createdAt      DateTime @default(now())
+   180→  1680→  updatedAt      DateTime @updatedAt
+   181→  1681→
+   182→  1682→  events DisputeEvent[]
+   183→  1683→
+   184→  1684→  @@index([status])
+   185→  1685→}
+   186→  1686→
+   187→  1687→model DisputeEvent {
+   188→  1688→  id        String   @id @default(cuid())
+   189→  1689→  disputeId String
+   190→  1690→  dispute   Dispute  @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+   191→  1691→  type      String   // CREATED|NOTE|EVIDENCE|STATUS_CHANGE|RESOLUTION
+   192→  1692→  actorId   String?
+   193→  1693→  actorName String
+   194→  1694→  note      String?
+   195→  1695→  createdAt DateTime @default(now())
+   196→  1696→
+   197→  1697→  @@index([disputeId, createdAt])
+   198→  1698→}
+   199→  1699→
+   200→  1700→model WarrantyClaim {
+   201→  1701→  id           String   @id @default(cuid())
+   202→  1702→  refCode      String   @unique
+   203→  1703→  orderId      String?
+   204→  1704→  productId    String
+   205→  1705→  garageOrgId  String
+   206→  1706→  supplierOrgId String
+   207→  1707→  issue        String
+   208→  1708→  status       String   @default("OPEN") // OPEN | APPROVED | REJECTED | RESOLVED
+   209→  1709→  resolution   String?
+   210→  1710→  createdAt    DateTime @default(now())
+   211→  1711→  updatedAt    DateTime @updatedAt
+   212→  1712→
+   213→  1713→  @@index([supplierOrgId, status])
+   214→  1714→}
+   215→  1715→
+   216→  1716→model PartReturn {
+   217→  1717→  id          String   @id @default(cuid())
+   218→  1718→  refCode     String   @unique
+   219→  1719→  orderId     String
+   220→  1720→  reason      String
+   221→  1721→  itemsJson   String   // JSON [{productId, qty}]
+   222→  1722→  status      String   @default("REQUESTED") // REQUESTED | APPROVED | REJECTED | PICKUP_SCHEDULED | COMPLETED
+   223→  1723→  createdAt   DateTime @default(now())
+   224→  1724→  updatedAt   DateTime @updatedAt
+   225→  1725→
+   226→  1726→  @@index([orderId])
+   227→  1727→}
+   228→  1728→
+   229→  1729→// ───────────────── Request-a-part quotations (garage → suppliers) ─────────────────
+   230→  1730→
+   231→  1731→model QuoteRequest {
+   232→  1732→  refCode      String   @unique
+   233→  1733→  id           String   @id @default(cuid())
+   234→  1734→  garageOrgId  String
+   235→  1735→  createdById  String
+   236→  1736→  createdBy    User     @relation("QuoteReqAuthor", fields: [createdById], references: [id])
+   237→  1737→  title        String
+   238→  1738→  description  String
+   239→  1739→  partNumber   String?
+   240→  1740→  photoUrl     String?
+   241→  1741→  vehicleJson  String?  // JSON {make, model, year, engine, trim}
+   242→  1742→  budgetMinor  Int?
+   243→  1743→  deliveryCounty String?
+   244→  1744→  status       String   @default("OPEN") // OPEN | QUOTING | CLOSED
+   245→  1745→  expiresAt    DateTime?
+   246→  1746→  createdAt    DateTime @default(now())
+   247→  1747→  updatedAt    DateTime @updatedAt
+   248→  1748→
+   249→  1749→  offers QuoteOffer[]
+   250→  1750→
+   251→  1751→  @@index([garageOrgId, status])
+   252→  1752→}
+   253→  1753→
+   254→  1754→model QuoteOffer {
+   255→  1755→  id            String  @id @default(cuid())
+   256→  1756→  requestId     String
+   257→  1757→  request       QuoteRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+   258→  1758→  supplierOrgId String
+   259→  1759→  supplier      Org     @relation(fields: [supplierOrgId], references: [id], onDelete: Cascade)
+   260→  1760→  amountMinor   Int
+   261→  1761→  leadDays      Int?
+   262→  1762→  note          String?
+   263→  1763→  itemsJson     String? // JSON [{name, partNumber, qty, unitPriceMinor}]
+   264→  1764→  status        String  @default("PENDING") // PENDING | ACCEPTED | DECLINED | WITHDRAWN
+   265→  1765→  createdAt     DateTime @default(now())
+   266→  1766→
+   267→  1767→  @@unique([requestId, supplierOrgId])
+   268→  1768→  @@index([supplierOrgId, status])
+   269→  1769→}
+   270→  1770→
+   271→  1771→// ───────────── Business memberships (garage/showroom customer programmes) ─────────────
+   272→  1772→
+   273→  1773→model MembershipTier {
+   274→  1774→  id                 String  @id @default(cuid())
+   275→  1775→  orgId              String
+   276→  1776→  org                Org     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+   277→  1777→  name               String
+   278→  1778→  description        String?
+   279→  1779→  priceMonthlyMinor  Int
+   280→  1780→  priceYearlyMinor   Int?
+   281→  1781→  benefits           String  // JSON string[] of benefit statements
+   282→  1782→  memberLimit        Int?    // null = unlimited
+   283→  1783→  discountCapPct     Int?    // max discount offered, transparency
+   284→  1784→  branchScope        String  @default("ALL") // ALL | SELECTED
+   285→  1785→  branchesJson       String? // JSON string[] of branch ids when SELECTED
+   286→  1786→  terms              String?
+   287→  1787→  active             Boolean @default(true)
+   288→  1788→  createdAt          DateTime @default(now())
+   289→  1789→  updatedAt          DateTime @updatedAt
+   290→  1790→
+   291→  1791→  memberships BusinessMembership[]
+   292→  1792→
+   293→  1793→  @@index([orgId, active])
+   294→  1794→}
+   295→  1795→
+   296→  1796→model BusinessMembership {
+   297→  1797→  id             String   @id @default(cuid())
+   298→  1798→  refCode        String   @unique
+   299→  1799→  tierId         String
+   300→  1800→  tier           MembershipTier @relation(fields: [tierId], references: [id], onDelete: Cascade)
+   301→  1801→  orgId          String   // participating business (denormalised for tenancy checks)
+   302→  1802→  org            Org      @relation("MembershipOrg", fields: [orgId], references: [id])
+   303→  1803→  customerId     String
+   304→  1804→  customer       User     @relation("MembershipCustomer", fields: [customerId], references: [id])
+   305→  1805→  billingPeriod  String   // MONTHLY | YEARLY
+   306→  1806→  status         String   @default("PENDING_PAYMENT") // PENDING_PAYMENT | ACTIVE | CANCELLED | EXPIRED
+   307→  1807→  startedAt      DateTime?
+   308→  1808→  currentPeriodEnd DateTime?
+   309→  1809→  cancelledAt    DateTime?
+   310→  1810→  invoiceId      String?
+   311→  1811→  invoice        Invoice? @relation(fields: [invoiceId], references: [id])
+   312→  1812→  createdAt      DateTime @default(now())
+   313→  1813→  updatedAt      DateTime @updatedAt
+   314→  1814→
+   315→  1815→  redemptions MembershipRedemption[]
+   316→  1816→
+   317→  1817→  @@unique([orgId, customerId]) // DB-enforced: one membership per customer per business
+   318→  1818→  @@index([customerId, status])
+   319→  1819→  @@index([orgId, status])
+   320→  1820→}
+   321→  1821→
+   322→  1822→model MembershipRedemption {
+   323→  1823→  id           String   @id @default(cuid())
+   324→  1824→  membershipId String
+   325→  1825→  membership   BusinessMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+   326→  1826→  benefit      String
+   327→  1827→  periodKey    String   // e.g. "2025-11" — one redemption per benefit per period
+   328→  1828→  refType      String?
+   329→  1829→  refId        String?
+   330→  1830→  createdAt    DateTime @default(now())
+   331→  1831→
+   332→  1832→  @@unique([membershipId, benefit, periodKey])
+   333→  1833→}
+   334→  1834→
+   335→  1835→// ───────────── Trusted Customer Programme (business-private) ─────────────
+   336→  1836→
+   337→  1837→model TrustProgramme {
+   338→  1838→  id          String  @id @default(cuid())
+   339→  1839→  orgId       String
+   340→  1840→  org         Org     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+   341→  1841→  name        String
+   342→  1842→  description String?
+   343→  1843→  terms       String?
+   344→  1844→  status      String  @default("ACTIVE") // ACTIVE | PAUSED
+   345→  1845→  createdAt   DateTime @default(now())
+   346→  1846→
+   347→  1847→  members TrustMember[]
+   348→  1848→
+   349→  1849→  @@unique([orgId])
+   350→  1850→}
+   351→  1851→
+   352→  1852→model TrustMember {
+   353→  1853→  id              String   @id @default(cuid())
+   354→  1854→  programmeId     String
+   355→  1855→  programme       TrustProgramme @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+   356→  1856→  customerId      String
+   357→  1857→  customer        User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+   358→  1858→  // Internal business relationship label — NOT a universal credit rating and
+   359→  1859→  // never shared with other businesses.
+   360→  1860→  label           String   @default("NEW") // NEW|REGULAR|LOYAL|PREFERRED|TRUSTED|SUSPENDED
+   361→  1861→  invitedById     String?
+   362→  1862→  approvedAt      DateTime?
+   363→  1863→  termsAcceptedAt DateTime?
+   364→  1864→  note            String?
+   365→  1865→  createdAt       DateTime @default(now())
+   366→  1866→  updatedAt       DateTime @updatedAt
+   367→  1867→
+   368→  1868→  @@unique([programmeId, customerId])
+   369→  1869→}
+   370→  1870→
+   371→  1871→// ───────────── Business-controlled customer credit ledger ─────────────
+   372→  1872→// Management technology only — the platform is not a lender. Each business
+   373→  1873→// independently approves its own customers; approval never transfers between
+   374→  1874→// businesses and is never granted because of a membership purchase.
+   375→  1875→
+   376→  1876→model CreditFacility {
+   377→  1877→  id              String   @id @default(cuid())
+   378→  1878→  refCode         String   @unique
+   379→  1879→  orgId           String   // issuing business
+   380→  1880→  org             Org      @relation("CreditIssuer", fields: [orgId], references: [id], onDelete: Cascade)
+   381→  1881→  customerId      String
+   382→  1882→  customer        User     @relation("CreditCustomer", fields: [customerId], references: [id])
+   383→  1883→  limitMinor      Int
+   384→  1884→  depositMinor    Int      @default(0)
+   385→  1885→  status          String   @default("PENDING") // PENDING_APPLICATION | OFFERED | ACTIVE | SUSPENDED | CLOSED | REJECTED
+   386→  1886→  terms           String?  // repayment terms text agreed by customer
+   387→  1887→  approvedAt      DateTime?
+   388→  1888→  termsAcceptedAt DateTime?
+   389→  1889→  closedAt        DateTime?
+   390→  1890→  createdAt       DateTime @default(now())
+   391→  1891→  updatedAt       DateTime @updatedAt
+   392→  1892→
+   393→  1893→  entries CreditEntry[]
+   394→  1894→
+   395→  1895→  @@unique([orgId, customerId])
+   396→  1896→}
+   397→  1897→
+   398→  1898→model CreditEntry {
+   399→  1899→  id                String   @id @default(cuid())
+   400→  1900→  facilityId        String
+   401→  1901→  facility          CreditFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+   402→  1902→  kind              String   // CHARGE | REPAYMENT | FEE | ADJUSTMENT
+   403→  1903→  amountMinor       Int      // CHARGE/FEE positive (increases balance), REPAYMENT negative
+   404→  1904→  balanceAfterMinor Int
+   405→  1905→  refType           String?  // e.g. BOOKING, SERVICE
+   406→  1906→  refId             String?
+   407→  1907→  dueDate           DateTime?
+   408→  1908→  paidAt            DateTime?
+   409→  1909→  note              String?
+   410→  1910→  actorId           String?
+   411→  1911→  actorName         String?
+   412→  1912→  createdAt         DateTime @default(now())
+   413→  1913→
+   414→  1914→  @@index([facilityId, createdAt])
+   415→  1915→}
+   416→  1916→
+   417→  1917→// ───────────── Inter-branch vehicle transfers (showrooms) ─────────────
+   418→  1918→
+   419→  1919→model VehicleTransfer {
+   420→  1920→  id              String   @id @default(cuid())
+   421→  1921→  refCode         String   @unique
+   422→  1922→  orgId           String   // owning company
+   423→  1923→  org             Org      @relation("TransferOwner", fields: [orgId], references: [id], onDelete: Cascade)
+   424→  1924→  vehicleId       String
+   425→  1925→  vehicle         Vehicle  @relation(fields: [vehicleId], references: [id])
+   426→  1926→  fromBranchId    String
+   427→  1927→  fromBranch      OrgBranch @relation("TransferFromBranch", fields: [fromBranchId], references: [id])
+   428→  1928→  toBranchId      String
+   429→  1929→  toBranch        OrgBranch @relation("TransferToBranch", fields: [toBranchId], references: [id])
+   430→  1930→  status          String   @default("REQUESTED") // REQUESTED | APPROVED | DISPATCHED | RECEIVED | CANCELLED | REJECTED
+   431→  1931→  conditionOutJson String? // JSON departure condition report {odometer, notes, photos[]}
+   432→  1932→  conditionInJson  String? // JSON receipt condition report
+   433→  1933→  dispatchRef     String?
+   434→  1934→  requestedById   String?
+   435→  1935→  approvedById    String?
+   436→  1936→  receivedByName  String?
+   437→  1937→  dispatchedAt    DateTime?
+   438→  1938→  receivedAt      DateTime?
+   439→  1939→  createdAt       DateTime @default(now())
+   440→  1940→  updatedAt       DateTime @updatedAt
+   441→  1941→
+   442→  1942→  events VehicleTransferEvent[]
+   443→  1943→
+   444→  1944→  @@index([orgId, status])
+   445→  1945→}
+   446→  1946→
+   447→  1947→model VehicleTransferEvent {
+   448→  1948→  id          String   @id @default(cuid())
+   449→  1949→  transferId  String
+   450→  1950→  transfer    VehicleTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+   451→  1951→  type        String   // REQUESTED|APPROVED|DISPATCHED|RECEIVED|CANCELLED|REJECTED|NOTE
+   452→  1952→  actorId     String?
+   453→  1953→  actorName   String
+   454→  1954→  note        String?
+   455→  1955→  createdAt   DateTime @default(now())
+   456→  1956→
+   457→  1957→  @@index([transferId, createdAt])
+   458→  1958→}
+   459→  1959→
+   460→  1960→// ───────────── Procurement intelligence ─────────────
+   461→  1961→
+   462→  1962→model GarageStockAlert {
+   463→  1963→  id         String  @id @default(cuid())
+   464→  1964→  garageOrgId String
+   465→  1965→  productId  String
+   466→  1966→  product    Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+   467→  1967→  minQty     Int     @default(1)
+   468→  1968→  active     Boolean @default(true)
+   469→  1969→  createdAt  DateTime @default(now())
+   470→  1970→
+   471→  1971→  @@unique([garageOrgId, productId])
+   472→  1972→}
+   473→  1973→
+   474→  1974→model SavedSupplyItem {
+   475→  1975→  id         String  @id @default(cuid())
+   476→  1976→  userId     String
+   477→  1977→  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+   478→  1978→  targetType String  // SUPPLIER | PRODUCT
+   479→  1979→  targetId   String
+   480→  1980→  createdAt  DateTime @default(now())
+   481→  1981→
+   482→  1982→  @@unique([userId, targetType, targetId])
+   483→  1983→  @@index([userId])
+   484→  1984→}
+   485→  1985→
+   486→  1986→// ───────────── Document verification engine ─────────────
+   487→  1987→// Every uploaded verification document lives here with an explicit state
+   488→  1988→// machine. Uploading NEVER grants verified status — only a staff reviewer
+   489→  1989→// decision (with note, time and actor recorded) moves a document to VERIFIED.
+   490→  1990→
+   491→  1991→model VerificationDocument {
+   492→  1992→  id             String       @id @default(cuid())
+   493→  1993→  refCode        String       @unique
+   494→  1994→  ownerUserId    String
+   495→  1995→  owner          User         @relation("DocumentOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+   496→  1996→  orgId          String?
+   497→  1997→  org            Org?         @relation("DocumentOrg", fields: [orgId], references: [id], onDelete: SetNull)
+   498→  1998→  applicationId  String?
+   499→  1999→  application    Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+   500→  2000→  kind           String  // ID_FRONT | ID_BACK | PASSPORT | PIN_CERTIFICATE | BUSINESS_LICENSE | DIRECTOR_ID | LOGBOOK | OWNERSHIP_AUTH | DRIVER_LICENSE | INSURANCE | VEHICLE_REG | REGISTRATION_CERT | SUPPORTING | OTHER
+   501→  2001→  label          String?
+   502→  2002→  fileUrl        String  // /api/files/<name> — private, permissioned
+   503→  2003→  fileName       String
+   504→  2004→  // SUBMITTED | UNDER_REVIEW | MORE_INFO_REQUIRED | VERIFIED | REJECTED | EXPIRED | SUPERSEDED
+   505→  2005→  status         String       @default("SUBMITTED")
+   506→  2006→  reviewNote     String?
+   507→  2007→  reviewedById   String?
+   508→  2008→  reviewedByName String?
+   509→  2009→  reviewedAt     DateTime?
+   510→  2010→  infoRequestedAt DateTime?
+   511→  2011→  correctionsDueAt DateTime?
+   512→  2012→  expiresAt      DateTime?
+   513→  2013→  supersededById String?
+   514→  2014→  createdAt      DateTime     @default(now())
+   515→  2015→  updatedAt      DateTime     @updatedAt
+   516→  2016→
+   517→  2017→  accessLogs     DocumentAccessLog[]
+   518→  2018→
+   519→  2019→  @@index([ownerUserId, status])
+   520→  2020→  @@index([orgId, status])
+   521→  2021→  @@index([applicationId])
+   522→  2022→  @@index([status, createdAt])
+   523→  2023→}
+   524→  2024→
+   525→  2025→model DocumentAccessLog {
+   526→  2026→  id         String                @id @default(cuid())
+   527→  2027→  documentId String
+   528→  2028→  document   VerificationDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+   529→  2029→  viewerId   String
+   530→  2030→  viewerName String
+   531→  2031→  action     String  // VIEWED | DOWNLOADED | STATUS_CHANGE
+   532→  2032→  createdAt  DateTime @default(now())
+   533→  2033→
+   534→  2034→  @@index([documentId, createdAt])
+   535→  2035→}
+   536→  2036→
+   537→  2037→// ───────────── Consumer parts ordering (Customer Platform) ─────────────
+   538→  2038→// Customers order products directly from verified suppliers. Deliberately
+   539→  2039→// separate from the B2B PurchaseOrder system: simpler lifecycle, buyer is a
+   540→  2040→// user (not an org), payment follows the same honest invoice rules.
+   541→  2041→
+   542→  2042→model CustomerOrder {
+   543→  2043→  id               String   @id @default(cuid())
+   544→  2044→  refCode          String   @unique
+   545→  2045→  buyerUserId      String
+   546→  2046→  buyer            User     @relation("CustomerOrderBuyer", fields: [buyerUserId], references: [id], onDelete: Cascade)
+   547→  2047→  supplierOrgId    String
+   548→  2048→  supplier         Org      @relation("CustomerOrderSupplier", fields: [supplierOrgId], references: [id], onDelete: Cascade)
+   549→  2049→  // SUBMITTED | ACCEPTED | REJECTED | CONFIRMED | DISPATCHED | DELIVERED | COMPLETED | CANCELLED | DISPUTED
+   550→  2050→  status           String   @default("SUBMITTED")
+   551→  2051→  county           String
+   552→  2052→  address          String
+   553→  2053→  phone            String
+   554→  2054→  notes            String?
+   555→  2055→  deliveryMethod   String   @default("DIRECT") // DIRECT | COLLECTION
+   556→  2056→  deliveryFeeMinor Int      @default(0)
+   557→  2057→  totalMinor       Int      @default(0)
+   558→  2058→  currency         String   @default("KES")
+   559→  2059→  paymentStatus    String   @default("UNPAID") // UNPAID | PROCESSING | PAID | REFUNDED
+   560→  2060→  invoiceId        String?
+   561→  2061→  invoice          Invoice? @relation("CustomerOrderInvoice", fields: [invoiceId], references: [id])
+   562→  2062→  otpHash          String?
+   563→  2063→  otpHint          String?
+   564→  2064→  otpExpiresAt     DateTime? // absolute TTL for the collection code (issued at dispatch)
+   565→  2065→  courierName      String?
+   566→  2066→  fulfillmentBranchId String?
+   567→  2067→  rejectedReason   String?
+   568→  2068→  deliveredAt      DateTime?
+   569→  2069→  completedAt      DateTime?
+   570→  2070→  createdAt        DateTime @default(now())
+   571→  2071→  updatedAt        DateTime @updatedAt
+   572→  2072→
+   573→  2073→  items  CustomerOrderItem[]
+   574→  2074→  events CustomerOrderEvent[]
+   575→  2075→  disputes Dispute[] @relation("CustomerOrderDisputes")
+   576→  2076→
+   577→  2077→  @@index([buyerUserId, status])
+   578→  2078→  @@index([supplierOrgId, status])
+   579→  2079→}
+   580→  2080→
+   581→  2081→model CustomerOrderItem {
+   582→  2082→  id             String        @id @default(cuid())
+   583→  2083→  orderId        String
+   584→  2084→  order          CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+   585→  2085→  productId      String
+   586→  2086→  product        Product       @relation("CustomerOrderItems", fields: [productId], references: [id])
+   587→  2087→  qty            Int
+   588→  2088→  unitPriceMinor Int
+   589→  2089→  lineTotalMinor Int
+   590→  2090→
+   591→  2091→  @@index([orderId])
+   592→  2092→}
+   593→  2093→
+   594→  2094→model CustomerOrderEvent {
+   595→  2095→  id        String        @id @default(cuid())
+   596→  2096→  orderId   String
+   597→  2097→  order     CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+   598→  2098→  type      String // CREATED | ACCEPTED | REJECTED | CONFIRMED | DISPATCHED | DELIVERED | COMPLETED | CANCELLED | NOTE | PAYMENT
+   599→  2099→  actorSide String // CUSTOMER | SUPPLIER | SYSTEM
+   600→  2100→  actorId   String?
+   601→  2101→  actorName String
+   602→  2102→  note      String?
+   603→  2103→  createdAt DateTime      @default(now())
+   604→  2104→
+   605→  2105→  @@index([orderId, createdAt])
+   606→  2106→}
+   607→  2107→
+   608→  2108→// ───────────────────── Uploads ─────────────────────
+   609→  2109→
+   610→  2110→// Metadata for every file accepted by POST /api/upload. The file bytes live on
+   611→  2111→// disk (data/uploads[/media]); this record carries ownership, purpose and
+   612→  2112→// visibility so uploads are auditable, user-listable and cleanable.
+   613→  2113→model UploadRecord {
+   614→  2114→  id          String   @id @default(cuid())
+   615→  2115→  ownerUserId String
+   616→  2116→  owner       User     @relation("UploadOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+   617→  2117→  fileName    String   @unique // server-generated <userId>.<16hex>.<ext> — matches both serving routes
+   618→  2118→  url         String   // /api/media/<name> (PUBLIC) or /api/files/<name> (PRIVATE)
+   619→  2119→  kind        String   // IMAGE | DOCUMENT | EVIDENCE
+   620→  2120→  visibility  String   // PUBLIC | PRIVATE
+   621→  2121→  // Access class. PUBLIC  → /api/media, unauthenticated by design (listing photos etc).
+   622→  2122→  // PRIVATE_DOC           → /api/files, owner-or-staff.
+   623→  2123→  // EVIDENCE              → /api/files, owner-or-staff-or-entity-participant (chat,
+   624→  2124→  //                         protection incidents, POD photos, custody photos, disputes),
+   625→  2125→  //                         access expires (expiresAt), every non-owner view audit-logged.
+   626→  2126→  accessKind  String   @default("PUBLIC") // PUBLIC | PRIVATE_DOC | EVIDENCE
+   627→  2127→  scanStatus  String   @default("UNSCANNED") // UNSCANNED | CLEAN | INFECTED | SCANNER_UNAVAILABLE | APPROVED_MANUAL
+   628→  2128→  scannedAt   DateTime?
+   629→  2129→  // Documents (PDF — active content) upload fail-closed: quarantined=true until a
+   630→  2130→  // malware scan reports clean or a staff member approves after review (audited).
+   631→  2131→  // Legacy rows (pre-quarantine) are false and keep serving.
+   632→  2132→  quarantined Boolean  @default(false)
+   633→  2133→  // Absolute access expiry for EVIDENCE files — serving refuses non-staff after it.
+   634→  2134→  expiresAt   DateTime?
+   635→  2135→  mimeType    String   // verified actual (magic-byte) type, never the client-declared one
+   636→  2136→  sizeBytes   Int
+   637→  2137→  purpose     String?  // optional free text from the uploading flow (truncated)
+   638→  2138→  createdAt   DateTime @default(now())
+   639→  2139→  accessLogs  FileAccessLog[]
+   640→  2140→
+   641→  2141→  @@index([ownerUserId, createdAt])
+   642→  2142→  @@index([visibility, createdAt])
+   643→  2143→  @@index([accessKind, expiresAt])
+   644→  2144→  @@index([scanStatus, quarantined])
+   645→  2145→}
+   646→  2146→
+   647→  2147→// Audit trail of every view of a PRIVATE_DOC / EVIDENCE file by someone other
+   648→  2148→// than its owner (and denials). Data-protection evidence: who saw what, when.
+   649→  2149→model FileAccessLog {
+   650→  2150→  id           String       @id @default(cuid())
+   651→  2151→  uploadRecord UploadRecord @relation(fields: [uploadRecordId], references: [id], onDelete: Cascade)
+   652→  2152→  uploadRecordId String
+   653→  2153→  fileName     String
+   654→  2154→  viewerId     String
+   655→  2155→  viewer       User         @relation("FileAccessViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+   656→  2156→  viewerName   String
+   657→  2157→  verdict      String       // ALLOWED | DENIED
+   658→  2158→  reason       String?      // e.g. STAFF_REVIEW | EVIDENCE_PARTICIPANT | NOT_AUTHORISED | EXPIRED
+   659→  2159→  createdAt    DateTime     @default(now())
+   660→  2160→
+   661→  2161→  @@index([uploadRecordId, createdAt])
+   662→  2162→  @@index([viewerId, createdAt])
+   663→  2163→}
+   664→  2164→

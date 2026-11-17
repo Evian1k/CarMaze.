@@ -8,7 +8,7 @@ import { useTheme } from 'next-themes'
 import {
   Car, Wrench, LifeBuoy, Users, Sparkles, Store, LayoutDashboard, User,
   Search, LogIn, LogOut, KeyRound, Settings, FolderKanban, Home, CircleHelp, Handshake,
-  SunMoon, Package, ShoppingCart, Truck,
+  SunMoon, Package, ShoppingCart, Truck, Clapperboard,
 } from 'lucide-react'
 import {
   CommandDialog, CommandInput, CommandList, CommandEmpty,
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/command'
 import { navigate } from '@/lib/client'
 import { useAuth, hasAnyRole, isStaffUser } from '@/stores/auth'
+import { REPLAY_INTRO_EVENT } from '@/components/layout/intro'
 
 export function openCommandPalette() {
   window.dispatchEvent(new CustomEvent('carmaze:palette'))
@@ -129,6 +130,20 @@ export function CommandPalette() {
             </CommandGroup>
           </>
         )}
+
+        <CommandSeparator />
+        <CommandGroup heading="Experience">
+          <CommandItem
+            value="replay intro brand film opening"
+            onSelect={() => {
+              setOpen(false)
+              window.dispatchEvent(new CustomEvent(REPLAY_INTRO_EVENT))
+            }}
+          >
+            <Clapperboard className="mr-2 h-4 w-4 text-muted-foreground" />
+            Replay intro
+          </CommandItem>
+        </CommandGroup>
 
         <CommandSeparator />
         <CommandGroup heading="Appearance">

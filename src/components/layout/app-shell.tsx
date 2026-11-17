@@ -17,6 +17,7 @@ import { useAuth, hasAnyRole, isStaffUser } from '@/stores/auth'
 import { timeAgo } from '@/lib/format'
 import { apiGet, apiSend } from '@/lib/client'
 import { CommandPalette, openCommandPalette } from '@/components/layout/command-palette'
+import { REPLAY_INTRO_EVENT } from '@/components/layout/intro'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { MobileTabBar, BackToTop } from '@/components/layout/mobile-tabbar'
 import { DemoBanner } from '@/components/layout/demo-banner'
@@ -352,6 +353,7 @@ export function AppShell({ route, children }: { route: RouteInfo; children: Reac
               <li><button className="hover:text-foreground" onClick={() => navigate('info?view=terms')}>Terms of Service</button></li>
               <li><button className="hover:text-foreground" onClick={() => navigate('info?view=privacy')}>Privacy Policy</button></li>
               <li><button className="hover:text-foreground" onClick={() => navigate('info?view=safety')}>Trust &amp; safety</button></li>
+              <li><button className="hover:text-foreground" onClick={() => window.dispatchEvent(new CustomEvent(REPLAY_INTRO_EVENT))}>Replay intro</button></li>
             </ul>
           </div>
         </div>

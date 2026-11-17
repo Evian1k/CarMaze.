@@ -1,33 +1,71 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, MotionConfig, useReducedMotion, type Variants } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Volume2, VolumeX } from 'lucide-react'
-import { sessionSet } from '@/lib/safe-storage'
+import { localSet } from '@/lib/safe-storage'
 
 /**
- * Cinematic intro: luxury-commercial sequence built as layered motion:
+ * Cinematic CARMAZE intro — a fully engineered ~6.8s brand sequence (no video
+ * asset). Everything is composed from preloaded brand stills + CSS
+ * transforms/opacity + framer-motion, so it never janks:
  *
- *   0.0s  darkness + rising gold embers (engine-warmth mood)
- *   0.5s  night-road reveal with slow cinematic dolly push
- *         (uses the AI-generated intro video when available, with a
- *          graceful image + CSS fallback so the site never breaks)
- *   1.4s  headlight sweeps + converging gold light trails
- *   2.6s  official CARMAZE brand emblem reveal: bloom flash, drop-in and
- *         a one-shot gold shine sweep. The emblem is the approved asset
- *         (public/brand/carmaze-logo-512.png); it is never redrawn or
- *         re-typed, and it already carries the wordmark + tagline.
- *   7.6s  automatic hand-off to the homepage
+ *   0.00s  dark cinematic frame: near-black studio, vignette, faint film grain
+ *   1.10s  automotive ambience: rising gold embers, headlight sweep band,
+ *          a thin horizon glow line drawing out (cmz-ember / cmz-headlight)
+ *   2.30s  brand reveal: emblem scales in behind a bloom, one-shot gold shine
+ *          sweeps across it (cmz-logo-shine), letter-spaced CARMAZE wordmark
+ *   3.70s  premium vehicle scene: crossfade to intro-scene-1 with a slow
+ *          Ken Burns push (scale 1.06 → 1.12, slight counter-translate)
+ *   5.00s  subtle second crossfade to the night-road scene (intro-scene-2)
+ *   5.20s  tagline "FIND. CONNECT. DRIVE." — staggered word reveal, gold dots
+ *   6.50s  auto-finish → 650ms cinematic fade hands off to the homepage
  *
- * Skippable at any moment, session-scoped, synthesised engine rumble via
- * Web Audio (user-gesture gated, off by default), fully bypassed for
- * prefers-reduced-motion users (page.tsx handles that).
+ * Gating: on finish the epoch-ms timestamp is stored under
+ * `carmaze_intro_seen_at` (localStorage, via safe-storage). page.tsx only
+ * auto-shows the intro when that key is absent AND the visitor landed on the
+ * bare homepage AND the connection/motion profile allows it. Replay pathway:
+ * dispatch `carmaze:replay-intro` (see command palette + footer).
+ *
+ * Accessibility: dialog semantics, Skip button focused on mount (Esc skips),
+ * focus restored on unmount, body scroll locked, sound is user-gesture gated
+ * and OFF by default, progress hairline is decorative. Reduced-motion users
+ * get a calm static brand card (and the page gate usually skips it entirely).
  */
 
-const EASE_OUT = [0.22, 0.61, 0.36, 1] as const
+/** localStorage key holding the epoch-ms timestamp of the last full watch. */
+export const INTRO_SEEN_KEY = 'carmaze_intro_seen_at'
+/** Custom event: page.tsx clears the flag and remounts the intro. */
+export const REPLAY_INTRO_EVENT = 'carmaze:replay-intro'
 
-/** Synthesised low engine rumble: no audio asset required. */
+/* ── Sequence timeline (ms) ─────────────────────────────────────────── */
+const T_AMBIENCE = 1100
+const T_LOGO = 2300
+const T_SCENE = 3700
+const T_SCENE_TWO = 5000
+const T_TAGLINE = 5200
+const T_FINISH = 6500
+const FADE_MS = 650
+/** Replay for reduced-motion users: calm static card, short and quiet. */
+const T_FINISH_REDUCED = 2400
+
+const EASE_OUT: [number, number, number, number] = [0.22, 0.61, 0.36, 1]
+
+/* Faint film grain: inline SVG turbulence (CSS-only, no extra asset). */
+const GRAIN_URI =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='0.42'/%3E%3C/svg%3E\")"
+
+/* Brand-safe gradient scenes when images are withheld (data-saver / 2g). */
+const SCENE_FALLBACK_1 =
+  'radial-gradient(ellipse at 50% 74%, #1d2a22 0%, #10140f 55%, #0a0c0a 100%)'
+const SCENE_FALLBACK_2 =
+  'radial-gradient(ellipse at 50% 34%, #16211a 0%, #0b0d0a 62%, #0a0c0a 100%)'
+
+/* Gold ambience pattern is deterministic so embers never reshuffle on re-render. */
+const EMBER_COUNT = 14
+
+/* ── Synthesised low engine rumble: no audio asset required ─────────── */
 function useEngineRumble() {
   const ctxRef = useRef<AudioContext | null>(null)
   const nodesRef = useRef<{ osc: OscillatorNode; sub: OscillatorNode; gain: GainNode } | null>(null)
@@ -108,26 +146,54 @@ function useEngineRumble() {
   return { on, start, stop }
 }
 
+/* ── Letter/word reveal variants (transform + opacity only) ─────────── */
+const wordmarkStagger: Variants = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.06, delayChildren: 0.35 } },
+}
+const wordmarkRise: Variants = {
+  hidden: { opacity: 0, y: 12 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.55, ease: EASE_OUT } },
+}
+const taglineStagger: Variants = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.16, delayChildren: 0.1 } },
+}
+const taglineRise: Variants = {
+  hidden: { opacity: 0, y: 16 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.55, ease: EASE_OUT } },
+}
+
 export function Intro({ onDone }: { onDone: () => void }) {
+  const reduced = useReducedMotion()
   const [leaving, setLeaving] = useState(false)
-  const [stage, setStage] = useState(0) // drives converging trails → emblem handoff
-  const [videoOk, setVideoOk] = useState(false)
-  const [imgOk, setImgOk] = useState(true)
-  const rumble = useEngineRumble()
+  const [stage, setStage] = useState(0) // 0 dark → 1 ambience → 2 logo → 3 scene → 4 tagline
+  const [sceneTwo, setSceneTwo] = useState(false)
+  const [scenesReady, setScenesReady] = useState(false)
+  const { on: soundOn, start: soundStart, stop: soundStop } = useEngineRumble()
   const finished = useRef(false)
+  const stageTimers = useRef<number[]>([])
+  const rootRef = useRef<HTMLDivElement>(null)
+  const skipRef = useRef<HTMLButtonElement>(null)
+
+  const clearStageTimers = useCallback(() => {
+    stageTimers.current.forEach((id) => window.clearTimeout(id))
+    stageTimers.current = []
+  }, [])
 
   const finish = useCallback(() => {
     if (finished.current) return
     finished.current = true
+    clearStageTimers()
     try {
-      rumble.stop()
+      soundStop()
     } catch { /* audio teardown must never block dismissal */ }
     try {
-      sessionSet('carmaze_intro_seen', '1')
+      localSet(INTRO_SEEN_KEY, String(Date.now()))
     } catch { /* blocked storage: intro will simply replay next visit */ }
     setLeaving(true)
-    window.setTimeout(onDone, 620)
-  }, [onDone, rumble])
+    window.setTimeout(onDone, FADE_MS)
+  }, [onDone, soundStop, clearStageTimers])
 
   // Ref-stable finish so the auto-advance timers are scheduled exactly once,
   // regardless of re-renders (stage changes, sound toggle, …).
@@ -136,86 +202,198 @@ export function Intro({ onDone }: { onDone: () => void }) {
     finishRef.current = finish
   }, [finish])
 
+  // ── Sequence clock: the auto-finish ALWAYS fires, so no one gets trapped ──
   useEffect(() => {
-    const timers = [
-      window.setTimeout(() => setStage(1), 1500),   // trails converge
-      window.setTimeout(() => setStage(2), 2600),   // emblem draws
-      window.setTimeout(() => finishRef.current(), 7600),
-    ]
-    return () => timers.forEach((t) => window.clearTimeout(t))
+    const ids = reduced
+      ? [
+          window.setTimeout(() => setStage(4), 50),
+          window.setTimeout(() => finishRef.current(), T_FINISH_REDUCED),
+        ]
+      : [
+          window.setTimeout(() => setStage(1), T_AMBIENCE),
+          window.setTimeout(() => setStage(2), T_LOGO),
+          window.setTimeout(() => setStage(3), T_SCENE),
+          window.setTimeout(() => setSceneTwo(true), T_SCENE_TWO),
+          window.setTimeout(() => setStage(4), T_TAGLINE),
+          window.setTimeout(() => finishRef.current(), T_FINISH),
+        ]
+    stageTimers.current = ids
+    return () => ids.forEach((id) => window.clearTimeout(id))
+  }, [reduced])
+
+  // ── Preload the two scene images BEFORE the scene stage begins ──
+  useEffect(() => {
+    if (reduced) return
+    let cancelled = false
+    // Data-saver / 2g visitors: never queue the stills, use gradient scenes.
+    const conn = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string }
+    }).connection
+    if (conn?.saveData || /^(slow-)?2g$/.test(conn?.effectiveType ?? '')) return
+    const srcs = ['/images/intro-scene-1.png', '/images/intro-scene-2.png']
+    let loaded = 0
+    const bump = () => {
+      if (!cancelled && ++loaded === srcs.length) setScenesReady(true)
+    }
+    const raf = requestAnimationFrame(() => {
+      // One frame later, so the first paint of the app shell is never delayed.
+      srcs.forEach((src) => {
+        const img = new Image()
+        img.onload = bump
+        img.onerror = bump
+        img.src = src
+      })
+    })
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(raf)
+    }
+  }, [reduced])
+
+  // ── Focus + scroll management: focus Skip on mount, restore on unmount ──
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    skipRef.current?.focus()
+    return () => {
+      document.body.style.overflow = previousOverflow
+      try { previouslyFocused?.focus?.() } catch { /* element may be gone */ }
+    }
   }, [])
 
-  // Probe the cinematic video CHEAPLY (metadata only, after first paint) so
-  // the ~1MB clip never competes with the app shell for bandwidth; the video
-  // element itself streams once mounted. Data-saver / 2g users get the
-  // lightweight image fallback instead. Falls back to still + CSS layers.
+  // ── Escape skips; Tab is trapped inside the dialog ──
   useEffect(() => {
-    let cancelled = false
-    const raf = requestAnimationFrame(() => {
-      window.setTimeout(() => {
-        if (cancelled) return
-        // Data-saver / 2g users skip straight to the lightweight image
-        // fallback: the ~1MB clip never enters their download queue.
-        const conn = (navigator as Navigator & {
-          connection?: { saveData?: boolean; effectiveType?: string }
-        }).connection
-        if (conn?.saveData || /^(slow-)?2g$/.test(conn?.effectiveType ?? '')) return
-        const v = document.createElement('video')
-        v.preload = 'metadata'
-        v.onloadedmetadata = () => { if (!cancelled) setVideoOk(true) }
-        v.onerror = () => { if (!cancelled) setVideoOk(false) }
-        v.src = '/video/intro.mp4'
-        v.load()
-        const img = new Image()
-        img.onerror = () => { if (!cancelled) setImgOk(false) }
-        img.src = '/images/intro-road.png'
-      }, 120)
-    })
-    return () => { cancelled = true; cancelAnimationFrame(raf) }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        finishRef.current()
+        return
+      }
+      if (e.key === 'Tab') {
+        const root = rootRef.current
+        if (!root) return
+        const focusables = Array.from(
+          root.querySelectorAll<HTMLElement>('button, [href], input, [tabindex]:not([tabindex="-1"])')
+        ).filter((el) => !el.hasAttribute('disabled'))
+        if (focusables.length === 0) return
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        const current = document.activeElement
+        const inside = current instanceof Node && root.contains(current)
+        if (!inside || (!e.shiftKey && current === last)) {
+          e.preventDefault()
+          first.focus()
+        } else if (e.shiftKey && current === first) {
+          e.preventDefault()
+          last.focus()
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [])
 
   return (
-    <motion.div
-      className="fixed inset-0 z-[100] overflow-hidden bg-[#0B0C0A]"
-      initial={{ opacity: 1 }}
-      animate={leaving ? { opacity: 0, scale: 1.04 } : { opacity: 1, scale: 1 }}
-      transition={{ duration: 0.6, ease: EASE_OUT }}
-      role="dialog"
-      aria-label="CARMAZE introduction"
-    >
-      {/* ── Layer 1: cinematic backdrop (video → image → gradient) ── */}
-      {videoOk ? (
-        <video
-          className="absolute inset-0 h-full w-full object-cover opacity-80"
-          src="/video/intro.mp4"
-          autoPlay
-          muted
-          loop
-          playsInline
-          preload="auto"
-          aria-hidden
-        />
-      ) : (
-        <div className="absolute inset-0" aria-hidden>
-          <div
-            className={`cmz-zoom-road absolute inset-0 bg-cover bg-center ${stage > 0 ? 'cmz-dolly' : ''}`}
-            style={imgOk
-              ? { backgroundImage: 'url(/images/intro-road.png)' }
-              : { background: 'radial-gradient(ellipse at 50% 72%, #1d241f 0%, #0b0c0a 72%)' }}
-          />
-          {/* wet-road reflection sheen */}
-          <div className="absolute inset-0 overflow-hidden">
-            <div className="cmz-headlight absolute -top-1/4 left-0 h-[150%] w-40 bg-gradient-to-r from-transparent via-[#D9B878]/12 to-transparent blur-md" />
-          </div>
+    <MotionConfig reducedMotion="user">
+      <motion.div
+        ref={rootRef}
+        className="fixed inset-0 z-[100] overflow-hidden bg-[#0A0C0A]"
+        initial={{ opacity: 1 }}
+        animate={leaving ? { opacity: 0, scale: 1.03 } : { opacity: 1, scale: 1 }}
+        transition={{ duration: FADE_MS / 1000, ease: EASE_OUT }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="CARMAZE introduction"
+      >
+      {/* ── Scene stage 3+: preloaded brand stills, Ken Burns push ── */}
+      {!reduced && (
+        <div className="absolute inset-0" aria-hidden="true">
+          <motion.div
+            className="absolute inset-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: stage >= 3 ? 1 : 0 }}
+            transition={{ duration: 1.15, ease: 'easeInOut' }}
+          >
+            <motion.div
+              className="h-full w-full will-change-transform"
+              initial={{ scale: 1.06, x: '0.6%', y: '1%' }}
+              animate={stage >= 3 ? { scale: 1.12, x: '-0.6%', y: '-1%' } : { scale: 1.06, x: '0.6%', y: '1%' }}
+              transition={{ duration: 3.2, ease: [0.25, 0.6, 0.35, 1] }}
+              style={scenesReady ? undefined : { background: SCENE_FALLBACK_1 }}
+            >
+              {scenesReady && (
+                <img
+                  src="/images/intro-scene-1.png"
+                  alt=""
+                  draggable={false}
+                  className="h-full w-full select-none object-cover"
+                />
+              )}
+            </motion.div>
+          </motion.div>
+          {/* subtle second crossfade to the night road near the end */}
+          <motion.div
+            className="absolute inset-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: sceneTwo ? 1 : 0 }}
+            transition={{ duration: 1.3, ease: 'easeInOut' }}
+          >
+            <motion.div
+              className="h-full w-full will-change-transform"
+              initial={{ scale: 1.03 }}
+              animate={sceneTwo ? { scale: 1.08 } : { scale: 1.03 }}
+              transition={{ duration: 2.2, ease: [0.25, 0.6, 0.35, 1] }}
+              style={scenesReady ? undefined : { background: SCENE_FALLBACK_2 }}
+            >
+              {scenesReady && (
+                <img
+                  src="/images/intro-scene-2.png"
+                  alt=""
+                  draggable={false}
+                  className="h-full w-full select-none object-cover"
+                />
+              )}
+            </motion.div>
+          </motion.div>
         </div>
       )}
 
-      {/* darkness vignette */}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/85 via-black/30 to-black/90" />
-
-      {/* ── Layer 2: rising gold embers (engine warmth) ── */}
-      <div className="absolute inset-0 overflow-hidden" aria-hidden>
-        {Array.from({ length: 14 }).map((_, i) => (
+      {/* ── Automotive ambience: embers + headlight sweep + horizon glow ── */}
+      <motion.div
+        className="absolute inset-0"
+        aria-hidden="true"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: stage >= 1 && !reduced ? 1 : 0 }}
+        transition={{ duration: 0.9, ease: 'easeOut' }}
+      >
+        {/* faint emerald warmth behind the horizon */}
+        <div
+          className="absolute inset-0"
+          style={{ background: 'radial-gradient(ellipse at 50% 62%, rgba(49, 94, 75, 0.22) 0%, transparent 55%)' }}
+        />
+        {/* thin horizon glow line drawing out */}
+        <div className="absolute inset-x-0 top-[62%]">
+          <motion.span
+            className="absolute -top-3 left-1/2 h-10 w-[70vw] -translate-x-1/2 rounded-full bg-[#D9B878]/12 blur-2xl"
+            initial={{ scaleX: 0.3, opacity: 0 }}
+            animate={stage >= 1 ? { scaleX: 1, opacity: 1 } : { scaleX: 0.3, opacity: 0 }}
+            transition={{ duration: 1.6, ease: EASE_OUT }}
+          />
+          <motion.span
+            className="block h-px w-full bg-gradient-to-r from-transparent via-[#D9B878]/75 to-transparent"
+            initial={{ scaleX: 0 }}
+            animate={stage >= 1 ? { scaleX: 1 } : { scaleX: 0 }}
+            transition={{ duration: 1.4, ease: EASE_OUT }}
+            style={{ transformOrigin: '50% 50%' }}
+          />
+        </div>
+        {/* soft headlight-sweep light band */}
+        <div className="absolute inset-0 overflow-hidden">
+          <div className="cmz-headlight absolute -top-1/4 left-0 h-[150%] w-40 bg-gradient-to-r from-transparent via-[#D9B878]/12 to-transparent blur-md" />
+        </div>
+        {/* rising gold embers (engine warmth) */}
+        {Array.from({ length: EMBER_COUNT }).map((_, i) => (
           <span
             key={i}
             className="cmz-ember absolute h-1 w-1 rounded-full bg-[#D9B878]/70 blur-[1px]"
@@ -227,81 +405,123 @@ export function Intro({ onDone }: { onDone: () => void }) {
             }}
           />
         ))}
-      </div>
+      </motion.div>
 
-      {/* ── Layer 3: converging light trails → emblem ── */}
-      <div className="absolute inset-0" aria-hidden>
-        <div className="absolute inset-x-0 top-[41%] flex items-center justify-center">
-          {stage >= 1 && (
-            <>
-              <span className="cmz-converge-l absolute right-1/2 h-[3px] w-[44vw] rounded-full bg-gradient-to-l from-[#D9B878] via-[#D9B878]/70 to-transparent shadow-[0_0_18px_rgba(217,184,120,0.8)]" />
-              <span className="cmz-converge-r absolute left-1/2 h-[3px] w-[44vw] rounded-full bg-gradient-to-r from-[#D9B878] via-[#D9B878]/70 to-transparent shadow-[0_0_18px_rgba(217,184,120,0.8)]" />
-              <span className="cmz-converge-l absolute right-1/2 top-2 h-[2px] w-[30vw] rounded-full bg-gradient-to-l from-[#F7F7F5]/90 to-transparent" style={{ animationDelay: '0.12s' }} />
-              <span className="cmz-converge-r absolute left-1/2 top-2 h-[2px] w-[30vw] rounded-full bg-gradient-to-r from-[#F7F7F5]/90 to-transparent" style={{ animationDelay: '0.12s' }} />
-            </>
-          )}
-          {/* flash at convergence moment */}
-          {stage >= 1 && (
+      {/* ── Cinematic vignette + film grain (whole duration) ── */}
+      <div
+        className="absolute inset-0"
+        aria-hidden="true"
+        style={{ background: 'radial-gradient(ellipse at 50% 46%, transparent 42%, rgba(0, 0, 0, 0.6) 100%)' }}
+      />
+      <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-transparent to-black/70" aria-hidden="true" />
+      <div
+        className="absolute inset-0 opacity-[0.055] mix-blend-overlay"
+        aria-hidden="true"
+        style={{ backgroundImage: GRAIN_URI }}
+      />
+
+      {/* ── Brand reveal: emblem + letter-spaced wordmark ── */}
+      <motion.div
+        className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
+        aria-hidden="true"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: (stage >= 2 && stage < 3) || reduced ? 1 : 0 }}
+        transition={{ duration: stage >= 3 ? 0.7 : 0.9, ease: EASE_OUT }}
+      >
+        <motion.div
+          className="relative"
+          initial={reduced ? false : { opacity: 0, scale: 0.86, y: 12 }}
+          animate={stage >= 2 ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.86, y: 12 }}
+          transition={{ delay: 0.1, duration: 0.9, ease: EASE_OUT }}
+        >
+          {/* warm bloom + pulsing halo behind the emblem */}
+          <motion.span
+            className="absolute -inset-10 rounded-full bg-[#D9B878]/20 blur-3xl"
+            initial={{ opacity: 0 }}
+            animate={stage >= 2 ? { opacity: [0, 1, 0.45] } : { opacity: 0 }}
+            transition={{ delay: 0.35, duration: 1.4, ease: 'easeOut' }}
+          />
+          <span className="cmz-glow-pulse absolute -inset-3 rounded-full" />
+          {/* one-shot gold shine, clipped to the circular emblem */}
+          <span className="absolute inset-0 overflow-hidden rounded-full">
+            {stage >= 2 && !reduced && (
+              <span
+                className="cmz-logo-shine absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent"
+                style={{ animationDelay: '0.3s', animationDuration: '1.1s' }}
+              />
+            )}
+          </span>
+          {/* The official asset: wordmark and tagline live inside it. */}
+          <img
+            src="/brand/carmaze-logo-512.png"
+            alt="CARMAZE: Find. Connect. Drive."
+            width={512}
+            height={512}
+            className="relative h-36 w-36 select-none object-contain drop-shadow-[0_18px_50px_rgba(0,0,0,0.7)] sm:h-52 sm:w-52"
+            draggable={false}
+          />
+        </motion.div>
+
+        {/* elegant letter-spaced wordmark in the official typeface */}
+        <motion.div
+          className="mt-7 flex items-center justify-center"
+          variants={wordmarkStagger}
+          initial={reduced ? false : 'hidden'}
+          animate={stage >= 2 ? 'show' : 'hidden'}
+        >
+          {'CARMAZE'.split('').map((ch, i) => (
             <motion.span
-              className="absolute h-24 w-24 rounded-full bg-[#D9B878]/25 blur-2xl"
-              initial={{ opacity: 0, scale: 0.4 }}
-              animate={{ opacity: [0, 1, 0], scale: [0.4, 1.6, 2.4] }}
-              transition={{ delay: 0.95, duration: 1.1, ease: 'easeOut' }}
-            />
-          )}
-        </div>
+              key={i}
+              variants={wordmarkRise}
+              className="inline-block px-[0.2em] text-lg font-medium tracking-[0.1em] text-[#F3F1EA] sm:text-2xl"
+            >
+              {ch}
+            </motion.span>
+          ))}
+        </motion.div>
+        <motion.span
+          className="mt-4 h-px w-16 bg-gradient-to-r from-transparent via-[#D9B878]/70 to-transparent"
+          initial={{ scaleX: 0, opacity: 0 }}
+          animate={stage >= 2 ? { scaleX: 1, opacity: 1 } : { scaleX: 0, opacity: 0 }}
+          transition={{ delay: 0.75, duration: 0.6, ease: EASE_OUT }}
+        />
+      </motion.div>
 
-        {/* ── Layer 4: official brand emblem: cinematic reveal ── */}
-        <div className="absolute inset-0 flex items-center justify-center px-6 text-center">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.82, y: 16 }}
-            animate={stage >= 2 ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.82, y: 16 }}
-            transition={{ delay: stage >= 2 ? 0.35 : 0, duration: 0.85, ease: EASE_OUT }}
-            className="relative"
-          >
-            {/* warm bloom + pulsing halo behind the emblem */}
-            <span className="absolute -inset-10 rounded-full bg-[#D9B878]/20 blur-3xl" aria-hidden />
-            <span className="cmz-glow-pulse absolute -inset-3 rounded-full" aria-hidden />
-            {/* one-shot gold shine, clipped to the circular emblem */}
-            <span className="absolute inset-0 overflow-hidden rounded-full" aria-hidden>
-              {stage >= 2 && (
-                <span className="cmz-logo-shine absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent" />
-              )}
-            </span>
-            {/* The official asset: wordmark and tagline live inside it. */}
-            <img
-              src="/brand/carmaze-logo-512.png"
-              alt="CARMAZE: Find. Connect. Drive."
-              width={512}
-              height={512}
-              className="relative h-44 w-44 select-none object-contain drop-shadow-[0_18px_50px_rgba(0,0,0,0.7)] sm:h-60 sm:w-60"
-              draggable={false}
-            />
+      {/* ── Legibility scrim under the tagline ── */}
+      <motion.div
+        className="absolute inset-x-0 bottom-0 h-[42vh] bg-gradient-to-t from-black/75 via-black/30 to-transparent"
+        aria-hidden="true"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: stage >= 4 ? 1 : 0 }}
+        transition={{ duration: 0.8, ease: 'easeOut' }}
+      />
+
+      {/* ── Tagline: staggered word reveal, gold dots ── */}
+      <div className="absolute inset-0 flex items-end justify-center pb-[14vh] sm:pb-[16vh]" aria-hidden="true">
+        <motion.div
+          className="flex flex-col items-center gap-4"
+          initial={reduced ? false : 'hidden'}
+          animate={stage >= 4 ? 'show' : 'hidden'}
+        >
+          <motion.span
+            variants={taglineRise}
+            className="h-px w-10 bg-gradient-to-r from-transparent via-[#D9B878] to-transparent"
+          />
+          <motion.div variants={taglineStagger} className="flex items-baseline justify-center gap-x-[0.9em] text-sm font-semibold uppercase tracking-[0.14em] text-[#F3F1EA] sm:text-lg">
+            {['FIND', 'CONNECT', 'DRIVE'].map((word) => (
+              <motion.span key={word} variants={taglineRise} className="inline-block">
+                {word}
+                <span className="text-[#D9B878]">.</span>
+              </motion.span>
+            ))}
           </motion.div>
-        </div>
+        </motion.div>
       </div>
 
       {/* ── Controls ── */}
-      <div className="absolute inset-x-0 bottom-6 z-10 flex items-end justify-between px-4 sm:px-6">
-        <button
-          onClick={() => (rumble.on ? rumble.stop() : rumble.start())}
-          className="flex h-11 items-center gap-2 rounded-full border border-white/20 bg-black/45 px-4 text-xs font-medium text-white/80 backdrop-blur-sm transition-colors hover:bg-black/65 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          aria-label={rumble.on ? 'Mute engine sound' : 'Enable engine sound'}
-          aria-pressed={rumble.on}
-        >
-          {rumble.on ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-          {rumble.on ? 'Sound on' : 'Sound'}
-          {rumble.on && (
-            <span className="cmz-eq flex h-3 items-end gap-[2px]" aria-hidden>
-              <span className="h-full w-[2px] origin-bottom bg-[#D9B878]" />
-              <span className="h-full w-[2px] origin-bottom bg-[#D9B878]" />
-              <span className="h-full w-[2px] origin-bottom bg-[#D9B878]" />
-              <span className="h-full w-[2px] origin-bottom bg-[#D9B878]" />
-            </span>
-          )}
-        </button>
-
+      <div className="absolute right-4 top-4 z-10 sm:right-6 sm:top-6">
         <Button
+          ref={skipRef}
           onClick={finish}
           variant="outline"
           className="h-11 border-white/25 bg-black/40 text-white hover:bg-black/60 hover:text-white"
@@ -311,10 +531,34 @@ export function Intro({ onDone }: { onDone: () => void }) {
         </Button>
       </div>
 
-      {/* progress hairline */}
-      <div className="absolute inset-x-0 bottom-0 h-[2px] bg-white/10" aria-hidden>
-        <div className="cmz-progress h-full bg-gradient-to-r from-[#D9B878]/60 via-[#D9B878] to-[#D9B878]/60" />
+      <div className="absolute bottom-6 right-4 z-10 sm:right-6">
+        <button
+          onClick={() => (soundOn ? soundStop() : soundStart())}
+          className="flex h-11 items-center gap-2 rounded-full border border-white/20 bg-black/45 px-4 text-xs font-medium text-white/80 backdrop-blur-sm transition-colors hover:bg-black/65 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          aria-label={soundOn ? 'Mute engine sound' : 'Enable engine sound'}
+          aria-pressed={soundOn}
+        >
+          {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          {soundOn ? 'Sound on' : 'Sound'}
+          {soundOn && (
+            <span className="cmz-eq flex h-3 items-end gap-[2px]" aria-hidden="true">
+              <span className="h-full w-[2px] origin-bottom bg-[#D9B878]" />
+              <span className="h-full w-[2px] origin-bottom bg-[#D9B878]" />
+              <span className="h-full w-[2px] origin-bottom bg-[#D9B878]" />
+              <span className="h-full w-[2px] origin-bottom bg-[#D9B878]" />
+            </span>
+          )}
+        </button>
       </div>
-    </motion.div>
+
+      {/* progress hairline (decorative; duration matches the auto-finish) */}
+      <div className="absolute inset-x-0 bottom-0 h-[2px] bg-white/10" aria-hidden="true">
+        <div
+          className="cmz-progress h-full bg-gradient-to-r from-[#D9B878]/60 via-[#D9B878] to-[#D9B878]/60"
+          style={{ animationDuration: reduced ? `${T_FINISH_REDUCED / 1000}s` : `${T_FINISH / 1000}s` }}
+        />
+      </div>
+      </motion.div>
+    </MotionConfig>
   )
 }

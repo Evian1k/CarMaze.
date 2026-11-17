@@ -46,6 +46,7 @@ import { MessagesTab, useUnreadConversations } from '@/components/messaging/conv
 import { PromotionsSection } from '@/components/billing/promotions-section'
 import { BranchManager } from '@/components/branches/branch-manager'
 import { MembershipsManager } from '@/components/biz/memberships-manager'
+import { SpotlightCampaignManager } from '@/components/spotlight/campaign-manager'
 
 // ───────────────────────────── Types ─────────────────────────────
 
@@ -223,7 +224,7 @@ type InvoiceItem = {
 
 // ───────────────────────────── Constants ─────────────────────────────
 
-const TABS = ['overview', 'inventory', 'branches', 'enquiries', 'inbox', 'offers', 'testdrives', 'buying', 'memberships', 'staff', 'billing', 'profile'] as const
+const TABS = ['overview', 'inventory', 'branches', 'enquiries', 'inbox', 'offers', 'testdrives', 'buying', 'memberships', 'staff', 'billing', 'spotlight', 'profile'] as const
 type TabKey = (typeof TABS)[number]
 
 const REVIEWABLE_STATUSES = ['SUBMITTED', 'UNDER_REVIEW', 'MORE_INFO_REQUIRED', 'RESUBMITTED']
@@ -2263,6 +2264,9 @@ function DealerDashboard({ memberships, activeOrgId, onOrgChange, onRefresh }: {
   // sales staff instead of rendering error panels (server still enforces).
   const canSeeStaffTab = viewerRole === 'OWNER' || viewerRole === 'MANAGER'
   const canSeeBillingTab = viewerRole === 'OWNER' || viewerRole === 'MANAGER' || viewerRole === 'FINANCE'
+  // Spotlight advertising management is an OWNER/MANAGER surface (the
+  // /api/spotlight/* endpoints accept exactly those org roles).
+  const canSeeSpotlightTab = viewerRole === 'OWNER' || viewerRole === 'MANAGER'
 
   const tabParam = route.query.get('tab')
   const tab: TabKey = TABS.includes(tabParam as TabKey) ? (tabParam as TabKey) : 'overview'
@@ -2328,6 +2332,7 @@ function DealerDashboard({ memberships, activeOrgId, onOrgChange, onRefresh }: {
             ['memberships', 'Memberships'],
             ...(canSeeStaffTab ? [['staff', 'Staff'] as [TabKey, string]] : []),
             ...(canSeeBillingTab ? [['billing', 'Billing'] as [TabKey, string]] : []),
+            ...(canSeeSpotlightTab ? [['spotlight', 'Spotlight'] as [TabKey, string]] : []),
             ['profile', 'Profile'],
           ] as [TabKey, string][]).map(([key, label]) => (
             <TabsTrigger key={key} value={key} className="min-h-9 shrink-0 gap-1.5 px-3">
@@ -2379,6 +2384,9 @@ function DealerDashboard({ memberships, activeOrgId, onOrgChange, onRefresh }: {
         </TabsContent>
         <TabsContent value="billing" className="mt-4">
           {canSeeBillingTab ? <BillingTab key={activeOrgId} orgId={activeOrgId} dash={dash} /> : null}
+        </TabsContent>
+        <TabsContent value="spotlight" className="mt-4">
+          {canSeeSpotlightTab ? <FadeIn><SpotlightCampaignManager key={activeOrgId} orgId={activeOrgId} orgType="DEALER" /></FadeIn> : null}
         </TabsContent>
         <TabsContent value="profile" className="mt-4">
           {dash.data && <ProfileTab key={`${activeOrgId}-${dash.data.org.id}`} org={dash.data.org} viewerRole={viewerRole} onSaved={onRefresh} />}

@@ -37,14 +37,18 @@ export const POST = route(async (req: NextRequest, ctx: Ctx) => {
   const { name } = await ctx.params
   const body = await parseBody(req, schema)
 
-  if (!/^[A-Za-z0-9_-]+\.[a-f0-9]{16}\.(jpg|png|webp|pdf)$/.test(name)) {
+  if (!/^[A-Za-z0-9_-]+\.[a-f0-9]{16}\.(jpg|png|webp|pdf|mp4)$/.test(name)) {
     return fail(400, 'INVALID_NAME', 'Invalid file reference.')
   }
   const record = await db.uploadRecord.findUnique({ where: { fileName: name } })
   if (!record) return fail(404, 'NOT_FOUND', 'Upload record not found.')
 
   const quarantinePath = path.join(process.cwd(), 'data', 'quarantine', name)
-  const privatePath = path.join(process.cwd(), 'data', 'uploads', name)
+  // PUBLIC Spotlight media lives in data/uploads/media (served by
+  // /api/spotlight/media) — PRIVATE documents live in data/uploads.
+  const publicMediaPath = path.join(process.cwd(), 'data', 'uploads', 'media', name)
+  const isPublicMedia = record.accessKind === 'PUBLIC'
+  const privatePath = isPublicMedia ? publicMediaPath : path.join(process.cwd(), 'data', 'uploads', name)
   const inQuarantine = record.quarantined && !['CLEAN', 'APPROVED_MANUAL'].includes(record.scanStatus)
 
   if (body.action === 'rescan') {
@@ -58,7 +62,7 @@ export const POST = route(async (req: NextRequest, ctx: Ctx) => {
     }
     const verdict = await scanStoredFile(sourcePath)
     if (verdict.status === 'CLEAN') {
-      if (inQuarantine && record.visibility === 'PRIVATE') {
+      if (inQuarantine) {
         await rename(quarantinePath, privatePath).catch(() => null)
       }
       const updated = await db.uploadRecord.update({

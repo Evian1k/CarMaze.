@@ -8,6 +8,7 @@ import {
   runOfferExpirySweep,
   runUploadQuarantineSweep,
   runEvidenceRetentionSweep,
+  runSpotlightSlotSweep,
 } from '@/lib/sweeps'
 import { audit } from '@/lib/audit'
 
@@ -96,6 +97,15 @@ export function startScheduledJobs(): void {
   register('upload-quarantine-sweep', 60 * 60 * 1000, async () => {
     const stats = await runUploadQuarantineSweep()
     if (stats.scanned > 0) await audit({ action: 'UPLOAD_QUARANTINE_SWEEP', metadata: { ...stats, source: 'scheduled-job' } })
+    return JSON.stringify(stats)
+  })
+
+  // Spotlight rotation: every 60s so the queue advances (next window is
+  // materialised, exhausted campaigns flip ENDED) even with zero traffic.
+  // Visitor GETs resolve the same server-authoritative state; this sweep
+  // just keeps the schedule materialised in the background.
+  register('spotlight-slot-sweep', 60 * 1000, async () => {
+    const stats = await runSpotlightSlotSweep()
     return JSON.stringify(stats)
   })
 

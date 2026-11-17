@@ -7,20 +7,20 @@
  *
  * Blank-screen hardening:
  *  - pre-hydration paint is a branded BootScreen (never an empty div)
- *  - all sessionStorage access goes through safe-storage (sandboxed iframes
+ *  - all storage access goes through safe-storage (sandboxed iframes
  *    throw SecurityError on direct access, which used to blank the app)
  *  - a top-level error boundary turns any render crash into a recovery UI
  */
 
-import { useState, Suspense, useSyncExternalStore } from 'react'
+import { useEffect, useState, Suspense, useSyncExternalStore } from 'react'
 import dynamic from 'next/dynamic'
 import { motion } from 'framer-motion'
 import { useHashRoute } from '@/hooks/use-hash-route'
 import { useAuth, useAuthInit } from '@/stores/auth'
 import { checkViewAccess } from '@/lib/view-guard'
-import { sessionGet } from '@/lib/safe-storage'
+import { localGet, localRemove } from '@/lib/safe-storage'
 import { AppShell } from '@/components/layout/app-shell'
-import { Intro } from '@/components/layout/intro'
+import { Intro, INTRO_SEEN_KEY, REPLAY_INTRO_EVENT } from '@/components/layout/intro'
 import { BootScreen } from '@/components/layout/boot-screen'
 import { AppErrorBoundary } from '@/components/layout/error-boundary'
 
@@ -67,33 +67,82 @@ const ACCESS_DENIED = dynamic(() => import('@/views/access-denied'), { ssr, load
 
 const emptySubscribe = () => () => {}
 
+/* Intro gating helpers. Every read is guarded: a throwing engine degrades to
+ * the safe default, and nobody ever gets trapped behind the intro.
+ *  - watched before (localStorage `carmaze_intro_seen_at`, epoch ms)
+ *  - arrived anywhere except the bare homepage (deep link)
+ *  - prefers reduced motion → straight to the homepage, never blocked
+ *  - data-saver / 2g connection → straight to the homepage, never blocked
+ */
+function introWatchedBefore(): boolean {
+  try {
+    return Boolean(localGet(INTRO_SEEN_KEY))
+  } catch {
+    return false
+  }
+}
+
+function arrivedAtHome(): boolean {
+  try {
+    const hash = window.location.hash
+    return !hash || hash === '#' || hash === '#/'
+  } catch {
+    return true
+  }
+}
+
+function prefersReducedMotion(): boolean {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  } catch {
+    return false
+  }
+}
+
+function slowConnection(): boolean {
+  try {
+    const conn = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string }
+    }).connection
+    return Boolean(conn?.saveData) || /^(slow-)?2g$/.test(conn?.effectiveType ?? '')
+  } catch {
+    return false
+  }
+}
+
 export default function Page() {
   useAuthInit()
   const { user, loading: authLoading } = useAuth()
   const route = useHashRoute()
   // Mounted gate via useSyncExternalStore: false during SSR/hydration, true after.
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
-  // Intro policy: first visit per browser session, skipped for reduced-motion
-  // users or when arriving at a deep link. Computed client-side only; every
-  // storage read is guarded (blocked storage must never crash the app).
-  const introSeen = useSyncExternalStore(
+  // Intro policy: shown once per browser (localStorage timestamp), only on a
+  // bare homepage arrival, and never for reduced-motion / data-saver users.
+  // Computed client-side once per mount; every read is guarded (blocked
+  // storage must never crash the app).
+  const introAutoGate = useSyncExternalStore(
     emptySubscribe,
-    () => {
-      try {
-        return (
-          sessionGet('carmaze_intro_seen') === '1' ||
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-          Boolean(window.location.hash)
-        )
-      } catch {
-        // matchMedia unavailable (ancient engines): show the intro anyway.
-        return sessionGet('carmaze_intro_seen') === '1' || Boolean(window.location.hash)
-      }
-    },
+    () => introWatchedBefore() || !arrivedAtHome() || prefersReducedMotion() || slowConnection(),
     // server snapshot: intro handled post-hydration only
     () => true
   )
   const [introDismissed, setIntroDismissed] = useState(false)
+  // Replay pathway: command palette / footer dispatch `carmaze:replay-intro`.
+  // The stored flag is cleared and the intro remounts (keyed), regardless of
+  // the auto gate — an explicit user action. Reduced-motion users get a calm
+  // static brand card inside the intro itself.
+  const [introReplay, setIntroReplay] = useState(0)
+  useEffect(() => {
+    const onReplay = () => {
+      try {
+        localRemove(INTRO_SEEN_KEY)
+      } catch { /* blocked storage: replay still proceeds via state */ }
+      setIntroDismissed(false)
+      setIntroReplay((n) => n + 1)
+    }
+    window.addEventListener(REPLAY_INTRO_EVENT, onReplay)
+    return () => window.removeEventListener(REPLAY_INTRO_EVENT, onReplay)
+  }, [])
 
   if (!mounted) {
     return <BootScreen />
@@ -119,7 +168,9 @@ export default function Page() {
 
   return (
     <AppErrorBoundary>
-      {!introSeen && !introDismissed && <Intro onDone={() => setIntroDismissed(true)} />}
+      {(!introAutoGate || introReplay > 0) && !introDismissed && (
+        <Intro key={`intro-${introReplay}`} onDone={() => setIntroDismissed(true)} />
+      )}
       <AppShell route={route}>
         <Suspense fallback={loading()}>
           {/* key on view identity → subtle cinematic rise on every navigation */}
