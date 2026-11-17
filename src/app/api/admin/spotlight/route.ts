@@ -74,7 +74,7 @@ export const GET = route(async (req: NextRequest) => {
       take: 25,
       include: { campaign: { select: { refCode: true, title: true } } },
     }),
-    db.auditLog.findMany({ where: { action: { startsWith: 'SPOTLIGHT' } }, orderBy: { createdAt: 'desc' }, take: 40 }),
+    db.auditLog.findMany({ where: { action: { startsWith: 'SPOTLIGHT' } }, orderBy: { createdAt: 'desc' }, take: 100 }),
     db.spotlightPackage.findMany({ orderBy: [{ sortRank: 'asc' }, { priceMinor: 'asc' }] }),
   ])
 

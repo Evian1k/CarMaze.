@@ -67,13 +67,21 @@ export async function getSpotlightSettings(): Promise<SpotlightSettings> {
   }
 }
 
-/** A campaign may occupy a window only when all of these hold. */
+/** A campaign may occupy a window only when all of these hold. The live-slot
+ *  check deliberately does NOT require slotsRemaining > 0: a campaign's final
+ *  window was already accounted for when the slot was created, and it must
+ *  still display during that window. */
 function hasDisplayGrant(c: SpotCampaignCore): boolean {
-  return c.slotsRemaining > 0 && (c.paymentStatus === 'PAID' || c.compGranted)
+  return c.paymentStatus === 'PAID' || c.compGranted
 }
 
 function isDisplayable(c: SpotCampaignCore): boolean {
   return c.status === 'APPROVED' && hasDisplayGrant(c)
+}
+
+/** Selection requirement (future windows): status + grant + slots left. */
+function isSelectable(c: SpotCampaignCore): boolean {
+  return c.status === 'APPROVED' && c.slotsRemaining > 0 && hasDisplayGrant(c)
 }
 
 export type SpotlightPublicState = {
@@ -151,9 +159,51 @@ export async function getSpotlightState(): Promise<SpotlightPublicState> {
 async function runEnsure(): Promise<SpotlightPublicState> {
   const settings = await getSpotlightSettings()
   const now = new Date()
+  // Audit rows are queued during the write-locked transaction and emitted
+  // AFTER commit — writing them from the pooled client mid-transaction would
+  // hit the SQLite write lock and fail silently.
+  const pendingAudits: Array<Parameters<typeof audit>[0]> = []
 
-  return db.$transaction(async (tx) => {
-    // 1. Live window?
+  // 0. Close out exhausted campaigns OUTSIDE the pick transaction: this is
+  // idempotent bookkeeping (APPROVED, no slots left, last window completed)
+  // and must never inflate the write-locked transaction below. Throttled to
+  // once per 20s per process.
+  const gSweep = globalThis as typeof globalThis & { __spotlightLastSweep?: number }
+  if (!gSweep.__spotlightLastSweep || Date.now() - gSweep.__spotlightLastSweep > 20_000) {
+    gSweep.__spotlightLastSweep = Date.now()
+    try {
+      const exhausted = await db.spotlightCampaign.findMany({
+        where: { status: 'APPROVED', slotsRemaining: { lte: 0 }, slotsTotal: { gt: 0 } },
+        select: { id: true, refCode: true },
+        take: 25,
+      })
+      for (const c of exhausted) {
+        const lastSlot = await db.spotlightSlot.findFirst({
+          where: { campaignId: c.id },
+          orderBy: { startsAt: 'desc' },
+          select: { id: true, endsAt: true },
+        })
+        if (lastSlot && lastSlot.endsAt.getTime() <= Date.now()) {
+          await db.spotlightCampaign.update({
+            where: { id: c.id },
+            data: { status: 'ENDED', statusReason: 'All rotation windows used' },
+          })
+          await audit({
+            action: 'SPOTLIGHT_EXHAUSTED',
+            targetType: 'SPOTLIGHT_CAMPAIGN',
+            targetId: c.refCode,
+            metadata: { source: 'scheduler' },
+          }).catch(() => null)
+        }
+      }
+    } catch {
+      // bookkeeping must never break scheduling
+    }
+  }
+
+  const state = await db.$transaction(
+    async (tx) => {
+      // 1. Live window?
     let slot = await tx.spotlightSlot.findFirst({
       where: { startsAt: { lte: now }, endsAt: { gt: now } },
       orderBy: { startsAt: 'desc' },
@@ -172,22 +222,37 @@ async function runEnsure(): Promise<SpotlightPublicState> {
         where: { id: slot.id },
         data: { status: 'SKIPPED', endsAt: now },
       })
-      await audit({
+      pendingAudits.push({
         action: 'SPOTLIGHT_SLOT_SKIPPED',
         targetType: 'SPOTLIGHT_SLOT',
         targetId: slot.id,
         metadata: { campaignId: slot.campaign.id, campaignStatus: slot.campaign.status },
-      }).catch(() => null)
+      })
     }
 
     if (!settings.rotationEnabled) return publicState(null, settings)
 
     // 2. Chain from the latest window so schedule history stays contiguous.
-    const latest = await tx.spotlightSlot.findFirst({ orderBy: { endsAt: 'desc' } })
-    const start =
-      latest && latest.endsAt.getTime() > now.getTime()
-        ? latest.endsAt
-        : new Date(Math.ceil(now.getTime() / 60_000) * 60_000)
+    // A FUTURE window (created seconds ago, starting at the next minute
+    // boundary) must never be duplicated: while it waits to go live the
+    // homepage simply shows the normal hero.
+    const latest = await tx.spotlightSlot.findFirst({ orderBy: { startsAt: 'desc' } })
+    if (latest && latest.startsAt.getTime() > now.getTime()) {
+      return publicState(null, settings)
+    }
+    const slotMinutesMs = settings.slotMinutes * 60_000
+    let start: Date
+    if (latest && latest.endsAt.getTime() > now.getTime()) {
+      // Wait for the already-scheduled window to complete.
+      start = latest.endsAt
+    } else if (latest && now.getTime() - latest.endsAt.getTime() < slotMinutesMs * 2) {
+      // A window just ended: chain contiguously so active rotation never
+      // shows idle gaps between advertisers (backfill from its exact end).
+      start = latest.endsAt
+    } else {
+      // Idle scheduler: align the next window to the minute boundary.
+      start = new Date(Math.ceil(now.getTime() / 60_000) * 60_000)
+    }
 
     // 3. Fair-rotation pick among eligible campaigns.
     const candidates = await tx.spotlightCampaign.findMany({
@@ -199,7 +264,7 @@ async function runEnsure(): Promise<SpotlightPublicState> {
       orderBy: [{ lastShownAt: 'asc' }, { priority: 'desc' }, { createdAt: 'asc' }],
       take: 200,
     })
-    const eligible = candidates.filter(hasDisplayGrant)
+    const eligible = candidates.filter(isSelectable)
     // Avoid consecutive same-advertiser windows when alternatives exist.
     const pool =
       latest && eligible.length > 1
@@ -223,13 +288,12 @@ async function runEnsure(): Promise<SpotlightPublicState> {
         slotsUsed: { increment: 1 },
         slotsRemaining: { decrement: 1 },
         lastShownAt: now,
-        ...(pick.slotsRemaining - 1 <= 0 ? { status: 'ENDED' } : {}),
       },
       include: {
         org: { select: { id: true, name: true, logoUrl: true, verified: true, type: true } },
       },
     })
-    await audit({
+    pendingAudits.push({
       action: 'SPOTLIGHT_SLOT_ASSIGNED',
       targetType: 'SPOTLIGHT_SLOT',
       targetId: created.id,
@@ -240,12 +304,18 @@ async function runEnsure(): Promise<SpotlightPublicState> {
         startsAt: start.toISOString(),
         endsAt: end.toISOString(),
         slotsRemaining: updated.slotsRemaining,
-        ended: updated.status === 'ENDED',
         source: 'scheduler',
       },
-    }).catch(() => null)
+    })
     return publicState({ ...created, campaign: updated }, settings)
-  })
+    },
+    { timeout: 15_000, maxWait: 10_000 },
+  )
+
+  for (const a of pendingAudits) {
+    await audit(a).catch(() => null)
+  }
+  return state
 }
 
 /**

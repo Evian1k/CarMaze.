@@ -90,6 +90,12 @@ async function main() {
   await db.subscription.deleteMany()
   await db.plan.deleteMany()
   await db.campaignPackage.deleteMany()
+  // CARMAZE SPOTLIGHT: slots reference campaigns, campaigns reference orgs —
+  // both must be cleared before org.deleteMany() (FK constraint order).
+  await db.spotlightSlot.deleteMany()
+  await db.spotlightCampaign.deleteMany()
+  await db.spotlightPackage.deleteMany()
+  await db.spotlightSettings.deleteMany()
   await db.orgReview.deleteMany()
   await db.booking.deleteMany()
   await db.quote.deleteMany()
@@ -367,6 +373,12 @@ async function main() {
       create: { ...p, currency: 'KES', active: true },
     })
   }
+  // Scheduler baseline: default 30-minute windows, rotation on.
+  await db.spotlightSettings.upsert({
+    where: { id: 'singleton' },
+    update: { slotMinutes: 30, rotationEnabled: true },
+    create: { id: 'singleton', slotMinutes: 30, rotationEnabled: true },
+  })
 
   // ── Subscriptions + paid invoices (real revenue records) ──
   await db.subscription.createMany({
