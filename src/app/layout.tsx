@@ -1,12 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Inter, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/layout/theme-provider";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Official CARMAZE brand typeface: Inter — the industry-standard professional UI font
+// (variable weights, full latin coverage, optimized for marketplace dashboards and listings).
+const inter = Inter({
+  variable: "--font-official-sans",
   subsets: ["latin"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
@@ -71,10 +74,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
-      >
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${inter.variable} ${geistMono.variable}`}
+    >
+      <body className="antialiased bg-background text-foreground">
         <ThemeProvider>
           {children}
           <Toaster position="top-center" richColors />
