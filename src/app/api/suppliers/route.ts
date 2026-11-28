@@ -8,7 +8,7 @@ import { refCode } from '@/lib/ids'
 import { audit } from '@/lib/audit'
 import { staffUserIds } from '@/lib/orgs'
 import { notifyMany } from '@/lib/notify'
-import { getFees } from '@/lib/supply'
+import { getFees, parseStringList } from '@/lib/supply'
 
 export const dynamic = 'force-dynamic'
 
@@ -74,7 +74,7 @@ export const GET = route(async (req: NextRequest) => {
       coverUrl: s.coverUrl,
       verified: s.verified,
       rating: s.supplierRating,
-      specialities: s.specialities ? JSON.parse(s.specialities) : [],
+      specialities: parseStringList(s.specialities),
       productCount: s._count.products,
       branchCount: s._count.branches,
       reviewCount: s._count.reviews,

@@ -308,3 +308,29 @@ export function jsonParse<T>(raw: string | null | undefined, fallback: T): T {
     return fallback
   }
 }
+
+/**
+ * Parse an `Org.specialities`-style column that holds a JSON string[].
+ *
+ * Legacy rows written before the writer normalisation (see admin supply
+ * approval) may hold a plain comma-separated string such as
+ * "BRAKES,FILTERS" even though the column is documented as `// JSON string[]`.
+ * A raw JSON.parse on such a row crashed the public supplier directory with a
+ * 500. This parser accepts both shapes and never throws; it returns the
+ * fallback only when nothing usable is stored.
+ */
+export function parseStringList(raw: string | null | undefined, fallback: string[] = []): string[] {
+  if (!raw) return fallback
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (Array.isArray(parsed)) return parsed.filter((x): x is string => typeof x === 'string')
+    if (typeof parsed === 'string') return splitList(parsed)
+    return fallback
+  } catch {
+    return splitList(raw)
+  }
+}
+
+function splitList(raw: string): string[] {
+  return raw.split(',').map((s) => s.trim()).filter(Boolean)
+}

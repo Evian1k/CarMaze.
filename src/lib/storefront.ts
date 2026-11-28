@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
 import { parseJson } from '@/lib/json'
+import { parseStringList } from '@/lib/supply'
 
 export type OpeningHours = Record<string, [string, string] | null>
 export type StorefrontFaq = { q: string; a: string }
@@ -157,7 +158,7 @@ export async function buildStorefrontPayload(orgId: string): Promise<StorefrontP
       coverUrl: org.coverUrl,
       gallery: parseJson<string[]>(org.gallery, []),
       openingHours: parseJson<OpeningHours>(org.openingHours, {}),
-      specialities: parseJson<string[]>(org.specialities, []),
+      specialities: parseStringList(org.specialities),
       faqs: parseJson<StorefrontFaq[]>(org.faqs, []),
       serviceAreas: parseJson<string[]>(org.serviceAreas, []),
       whatsappEnabled: org.whatsappEnabled,

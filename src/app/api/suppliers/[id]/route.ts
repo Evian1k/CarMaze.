@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { route, ok, fail } from '@/lib/api'
-import { jsonParse } from '@/lib/supply'
+import { jsonParse, parseStringList } from '@/lib/supply'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,7 +51,7 @@ export const GET = route(async (_req: NextRequest, ctx: Ctx) => {
       gallery: jsonParse<string[]>(supplier.gallery, []),
       openingHours: jsonParse<Record<string, [string, string] | null> | null>(supplier.openingHours, null),
       serviceAreas: jsonParse<string[]>(supplier.serviceAreas, []),
-      specialities: jsonParse<string[]>(supplier.specialities, []),
+      specialities: parseStringList(supplier.specialities),
       whatsappEnabled: supplier.whatsappEnabled,
       callEnabled: supplier.callEnabled,
       responseMinutes: supplier.responseMinutes,

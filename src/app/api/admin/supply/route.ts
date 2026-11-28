@@ -6,8 +6,8 @@ import { ROLE, hasRole } from '@/lib/auth'
 import { refCode } from '@/lib/ids'
 import { audit, auditTx } from '@/lib/audit'
 import { notify, notifyMany } from '@/lib/notify'
+import { parseStringList, jsonParse } from '@/lib/supply'
 import { staffUserIds } from '@/lib/orgs'
-import { jsonParse } from '@/lib/supply'
 import { assertDemoResourceGuard } from '@/lib/demo'
 
 export const dynamic = 'force-dynamic'
@@ -239,7 +239,10 @@ export const POST = route(async (req: NextRequest) => {
             type: 'SUPPLIER', name: app.orgName, regNo: app.regNo, county: app.county, town: app.town,
             location: app.physicalAddress, phone: app.phone, email: app.email,
             description: app.notes, verified: false,
-            specialities: app.categories,
+            // `Application.categories` is a comma-separated input string; the
+            // Org.specialities column is a JSON string[]. Normalize here so the
+            // public directory never receives an unparseable value.
+            specialities: JSON.stringify(parseStringList(app.categories)),
           },
         })
       }
