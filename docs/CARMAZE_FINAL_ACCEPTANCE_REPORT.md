@@ -57,11 +57,11 @@ Isolated staging DB (`/tmp/carmaze-prod-verify.db`, deleted after the test; neve
 | Garage service offer → quote → customer acceptance → booking schedule→start→complete | PASS |
 | Custody: create → receive → WORK_IN_PROGRESS → READY_FOR_COLLECTION → collection code issued → wrong code refused → collect → RETURNED | PASS |
 | Consumer parts order (no payment needed) → supplier accept → dispatch (OTP to buyer via notification) → OTP verified → DELIVERED → buyer confirm → COMPLETED | PASS |
-| B2B purchase order → supplier ACCEPT → delivery arrange (CONFIRMED) → pay attempt → **honest 503 MPESA_NOT_CONFIGURED** → dispatch blocked (409 PAYMENT_REQUIRED) → platform finance `reconcile-payment` (MANUAL_RECONCILED) → dispatch → handover OTP → handover-confirm → inspect ACCEPT → **escrow release → settlement created (KES 17,500 gross / 3% commission / net KES 16,975)** | PASS |
+| B2B purchase order → supplier ACCEPT → delivery arrange (CONFIRMED) → pay attempt → **honest 501 MPESA_NOT_CONFIGURED** → dispatch blocked (409 PAYMENT_REQUIRED) → platform finance `reconcile-payment` (MANUAL_RECONCILED) → dispatch → handover OTP → handover-confirm → inspect ACCEPT → **escrow release → settlement created (KES 17,500 gross / 3% commission / net KES 16,975)** | PASS |
 | Logistics delivery job → partner accept (driver) → pickup → transit → deliver with requester QR token + POD photo → DELIVERED | PASS |
 | Role-based restrictions (woven negatives): customer cannot approve applications/moderate listings/dispatch orders/open review consoles; non-partner cannot accept jobs; non-garage user cannot pay POs; unrelated user cannot read enquiry threads; non-owner cannot approve custody work | PASS |
 
-**Blocked integrations identified honestly inside the flows:** real M-Pesa STK push (503 MPESA_NOT_CONFIGURED — the manual finance-reconciliation path was exercised instead, which is the documented real-money fallback), email/SMS providers (not_configured; in-app notifications carry OTPs in dev), malware scanner (see §8).
+**Blocked integrations identified honestly inside the flows:** real M-Pesa STK push (501 MPESA_NOT_CONFIGURED — the manual finance-reconciliation path was exercised instead, which is the documented real-money fallback), email/SMS providers (not_configured; in-app notifications carry OTPs in dev), malware scanner (see §8).
 
 ## 8. Upload security — **VERIFIED** (scanner verdict handling; scanning itself remains **BLOCKED**)
 
@@ -98,7 +98,7 @@ Isolated staging DB (`/tmp/carmaze-prod-verify.db`, deleted after the test; neve
 
 | Item | Status | Needed |
 |---|---|---|
-| M-Pesa Daraja STK + B2C | BLOCKED | real Daraja credentials + callback URL; until then payments honestly 503 and finance uses audited manual reconciliation |
+| M-Pesa Daraja STK + B2C | BLOCKED | real Daraja credentials + callback URL; until then payments honestly 501 and finance uses audited manual reconciliation |
 | Email (SMTP) / SMS (Africa's Talking) | BLOCKED | provider accounts + keys; in-app notification carries OTPs in this environment |
 | Malware scanning (ClamAV) | BLOCKED | install on the production host or configure `CARMAZE_SCAN_CMD`; workflow verified fail-closed meanwhile |
 | Server provisioning, TLS (Caddy), cron, off-site backups | BLOCKED | real host per runbook (commands exact; `[NOT RUN HERE]` honestly marked) |

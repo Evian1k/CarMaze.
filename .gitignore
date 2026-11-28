@@ -72,3 +72,16 @@ server.log
 *.sqlite3
 *.db.gz
 *.dump
+# Development-session artifacts (agent working notes, tool outputs,
+# browser-verification screenshots, sandbox demo code) are never part of
+# the product tree — a clean clone contains only product code and product docs.
+/tool-results/
+/agent-ctx/
+/audit/
+/examples/
+/download/
+/tests/
+/h.html
+/dark-*.png
+/verification/*.png
+/upload/

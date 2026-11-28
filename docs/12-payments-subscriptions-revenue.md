@@ -24,7 +24,7 @@ No free business tier exists. A business without a subscription operates on defa
 
 - **Only method: M-Pesa STK push** (Daraja "Lipa na M-Pesa Online") via `src/lib/mpesa.ts` — OAuth token (Basic auth), password = base64(shortcode+passkey+timestamp), phone normalised to 254 7/1XXXXXXXX, amount = round(minor/100) with a minimum of 1 KES.
 - Entry points: platform invoices (subscriptions, campaigns, memberships, parts orders) → `POST /api/billing/mpesa/stkpush`; supply B2B orders → `POST /api/supply/orders/[id]/pay` (creating a separate `PaymentAuthorization`).
-- **Without credentials**: HTTP 501/503 `MPESA_NOT_CONFIGURED` naming the five required env vars; `PaymentAttempt` recorded FAILED with reason; audits `PAYMENT_STK_FAILED_NOT_CONFIGURED`. **Demo accounts can never trigger pushes** (`assertNotDemoActor`).
+- **Without credentials**: HTTP 501 `MPESA_NOT_CONFIGURED` naming the five required env vars; `PaymentAttempt` recorded FAILED with reason; audits `PAYMENT_STK_FAILED_NOT_CONFIGURED`. **Demo accounts can never trigger pushes** (`assertNotDemoActor`).
 - **Callbacks**: `POST /api/billing/mpesa/callback` and `POST /api/supply/payments/webhook`:
   - Signature header `x-carmaze-signature` checked with `MPESA_WEBHOOK_SECRET` (timing-safe compare; **unsigned requests rejected in production**, accepted-with-audit in dev);
   - Idempotency (terminal attempt states short-circuit; supply keeps a `webhookEvents` key list);
