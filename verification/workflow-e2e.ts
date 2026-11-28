@@ -73,6 +73,11 @@ async function newSession(name: string): Promise<Jar> {
     body: JSON.stringify({ name: `WF ${name}`, email, password }),
   })
   capture(jar, r)
+  // Keep the register status visible: the login fallback below always
+  // returns 401 for a never-created account, which would otherwise mask
+  // the real failure (e.g. 429 RATE_LIMITED after the register limiter's
+  // 5-per-hour/IP budget was consumed by a previous suite run).
+  const regStatus = r.status
   if (r.status !== 200 && r.status !== 201) {
     r = await fetch(`${BASE}/api/auth/login`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -80,7 +85,7 @@ async function newSession(name: string): Promise<Jar> {
     })
     capture(jar, r)
   }
-  if (r.status !== 200 && r.status !== 201) throw new Error(`register ${name} failed: ${r.status}`)
+  if (r.status !== 200 && r.status !== 201) throw new Error(`register ${name} failed: register=${regStatus}, login-fallback=${r.status}`)
   return jar
 }
 const arr = (v: any): any[] => {
