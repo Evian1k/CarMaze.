@@ -29,14 +29,24 @@ const TARGETS = [
 ]
 
 function findServerPid() {
+  // Prefer the real server process over shell wrappers: `next dev` runs as a
+  // node child of `bash -c "… next dev …"`, whose cmdline also contains the
+  // pattern. Sampling the wrapper would report ~3MB RSS instead of the server's.
   try {
+    let fallback = null
     for (const d of fs.readdirSync('/proc')) {
       if (!/^\d+$/.test(d)) continue
       try {
         const cmd = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8')
-        if (cmd.includes('next') && (cmd.includes('dev') || cmd.includes('server.js'))) return d
+        const isServer = cmd.includes('next') && (cmd.includes('dev') || cmd.includes('server.js'))
+        if (!isServer) continue
+        // A cmdline that *starts with* a node executable is the actual server
+        // process; a bash -c wrapper keeps the pattern anywhere in the line.
+        if (cmd.startsWith('node') || cmd.includes('server.js')) return d
+        if (fallback === null) fallback = d
       } catch { /* process vanished */ }
     }
+    return fallback
   } catch { /* ignore */ }
   return null
 }
