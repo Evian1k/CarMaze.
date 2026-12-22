@@ -1,0 +1,17 @@
+.git
+.gitignore
+.zscripts
+node_modules
+.next
+*.log
+.env
+.env.*
+!.env.example
+coverage
+.DS_Store
+Thumbs.db
+prisma/dev.db
+prisma/*.db
+prisma/*.db-journal
+verification
+docs

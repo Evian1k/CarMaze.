@@ -1,0 +1,2257 @@
+// CARMAZE — Automotive ecosystem schema (SQLite / Prisma)
+// Money is stored as integer minor units (cents) with explicit currency (default KES).
+// SQLite has no enums/arrays/JSON: use String fields (JSON stored as strings).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Users & access ─────────────────────────────
+
+// Server-side registry of the public demo experiences shown on the Sign In
+// page. Credentials are NEVER sent to the frontend: the demo sign-in endpoint
+// maps a roleKey to its seeded account entirely server-side.
+model DemoAccount {
+  id             String   @id @default(cuid())
+  roleKey        String   @unique // customer | private-seller | showroom-owner | showroom-staff | garage-owner | garage-staff | platform-support | platform-admin
+  email          String   // demo user account this role signs in as (server-side only)
+  label          String
+  description    String
+  dashboard      String   // hash route opened after demo sign-in
+  enabled        Boolean  @default(true)
+  sessionMinutes Int      @default(20160) // demo session lifetime (2 weeks; cap 14 days)
+  restrictedNote String?  // shown in the UI, e.g. admin demo restriction
+  lastResetAt    DateTime?
+  resetCount     Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String
+  name          String
+  phone         String?
+  phoneVerified Boolean  @default(false)
+  phoneCode     String?
+  phoneCodeExpiresAt DateTime? // verification codes always expire
+  phoneCodeAttempts  Int       @default(0)  // confirm-attempt counter (cleared on success/new request)
+  emailVerified Boolean  @default(false)
+  emailCode     String?  // one-time email verification code (honest dev fallback when SMTP unconfigured)
+  emailCodeExpiresAt DateTime? // verification codes always expire
+  emailCodeAttempts  Int       @default(0)  // confirm-attempt counter (cleared on success/new request)
+  roles         String   @default("CUSTOMER") // comma separated: CUSTOMER,SELLER,SELLER_VERIFIED,DEALER_OWNER,DEALER_STAFF,GARAGE_OWNER,GARAGE_STAFF,SUPPLIER_OWNER,SUPPLIER_STAFF,LOGISTICS_OWNER,FINANCE,SUPPORT,REVIEWER,MODERATOR,ADMIN,FOUNDER
+  department    String?  // company staff department (BUSINESS_VERIFICATION|SUPPORT|FINANCE|DISPUTES|FRAUD|MODERATION|TECHNICAL)
+  totpSecret    String?  // base32 TOTP secret for MFA (null = MFA disabled)
+  mfaEnabled    Boolean  @default(false)
+  isDemo        Boolean  @default(false) // demo-experience account: sandboxed from real users/orgs, excluded from real notifications & payments
+  marketingConsent Boolean @default(true) // DPA: marketing-consent flag withdrawn via privacy delete-request (scope MARKETING_ONLY)
+  status        String   @default("ACTIVE") // ACTIVE | SUSPENDED
+  sessionVersion Int     @default(0) // bumped on password reset / MFA disable → all existing session JWTs invalid
+  referralCode  String?  @unique // this user's own shareable referral code
+  referredById  String?  // user who referred them (attribution — set once at registration)
+  referredAt    DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  vehicles         Vehicle[]        @relation("VehicleOwner")
+  enquiries        Enquiry[]
+  serviceRequests  ServiceRequest[]
+  roadsideRequests RoadsideRequest[]
+  myVehicles       MyVehicle[]
+  posts            CommunityPost[]
+  comments         PostComment[]
+  reactions        PostReaction[]
+  reports          Report[]         @relation("Reporter")
+  notifications    Notification[]
+  applications     Application[]
+  reviews          OrgReview[]
+  savedVehicles    SavedVehicle[]
+  savedSearches    SavedSearch[]
+  orgMemberships   OrgMember[]
+  follows          Follow[]         @relation("Follower")
+  followings       Follow[]         @relation("Following")
+  conversations    Conversation[]   @relation("Conversations")
+  custodies        VehicleCustody[] @relation("Custodies")
+  testDrives       TestDrive[]      @relation("TestDrives")
+  incidents        SecurityIncident[] @relation("Incidents")
+  loyaltyEntries   LoyaltyLedger[]
+
+  // ── Supply network & business programmes ──
+  businessMemberships BusinessMembership[] @relation("MembershipCustomer")
+  trustMemberships    TrustMember[]
+  productReviews      ProductReview[]
+  savedSupplyItems    SavedSupplyItem[]
+  creditFacilities    CreditFacility[]     @relation("CreditCustomer")
+  authoredPOs         PurchaseOrder[]      @relation("POAuthor")
+  authoredRequests    QuoteRequest[]       @relation("QuoteReqAuthor")
+  customerOrders      CustomerOrder[]      @relation("CustomerOrderBuyer")
+  verificationDocuments VerificationDocument[] @relation("DocumentOwner")
+
+  // ── Identity & security ──
+  passwordResetTokens PasswordResetToken[]
+
+  // ── Logistics network ──
+  ownedLogisticsPartner LogisticsPartner?
+  deliveryJobsRequested DeliveryJob[]       @relation("DeliveryJobRequester")
+
+  // ── Uploads ──
+  uploads UploadRecord[] @relation("UploadOwner")
+  fileAccessLogs FileAccessLog[] @relation("FileAccessViewer")
+}
+
+// ───────────────────── Identity & security ─────────────────────
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique // sha256(token) — the raw token is never stored
+  expiresAt DateTime
+  usedAt    DateTime?
+  requestIp String?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ───────────────────── Logistics & delivery partners ─────────────────────
+
+model LogisticsPartner {
+  id             String   @id @default(cuid())
+  refCode        String   @unique
+  ownerUserId    String   @unique // one partner per owner account
+  owner          User     @relation(fields: [ownerUserId], references: [id])
+  name           String
+  partnerType    String   @default("COMPANY") // COMPANY | INDEPENDENT
+  regNo          String?
+  county         String
+  town           String?
+  phone          String
+  email          String?
+  representative String
+  serviceAreas   String?  // JSON string[] — counties served
+  capabilities   String?  // JSON string[] — PARCELS|VEHICLES|TOWING|PARTS
+  documents      String?  // JSON [{name,url,uploadedAt}]
+  consent        Boolean  @default(false)
+  status         String   @default("PENDING") // PENDING|UNDER_REVIEW|MORE_INFO_REQUIRED|APPROVED|REJECTED|SUSPENDED
+  verified       Boolean  @default(false) // set ONLY by staff review — never self-claimed
+  decisionNote   String?
+  appliedAt      DateTime?
+  reviewedAt     DateTime?
+  reviewedByName String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  drivers Driver[]
+  jobs    DeliveryJob[]
+  events  LogisticsPartnerEvent[]
+
+  @@index([status])
+}
+
+model LogisticsPartnerEvent {
+  id        String            @id @default(cuid())
+  partnerId String
+  partner   LogisticsPartner  @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  type      String // SUBMITTED|APPROVED|REJECTED|SUSPENDED|REINSTATED|INFO_REQUESTED|NOTE
+  actorId   String?
+  actorName String?
+  note      String?
+  createdAt DateTime          @default(now())
+
+  @@index([partnerId, createdAt])
+}
+
+model Driver {
+  id          String            @id @default(cuid())
+  partnerId   String
+  partner     LogisticsPartner  @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  name        String
+  phone       String
+  licenseNo   String?
+  vehicleReg  String?
+  vehicleType String? // MOTORBIKE|PICKUP|VAN|TRUCK|TOW_TRUCK
+  status      String   @default("ACTIVE") // ACTIVE | INACTIVE
+  createdAt   DateTime @default(now())
+
+  jobs DeliveryJob[]
+
+  @@index([partnerId])
+}
+
+model DeliveryJob {
+  id                 String            @id @default(cuid())
+  refCode            String            @unique
+  requestedByUserId  String
+  requester          User              @relation("DeliveryJobRequester", fields: [requestedByUserId], references: [id])
+  requesterOrgId     String? // when requested on behalf of a business (garage/showroom/supplier)
+  requesterOrgName   String?
+  partnerId          String? // assigned logistics partner
+  partner            LogisticsPartner? @relation(fields: [partnerId], references: [id])
+  driverId           String?
+  driver             Driver?           @relation(fields: [driverId], references: [id])
+  cargoDesc          String
+  sizeClass          String   @default("SMALL") // SMALL|MEDIUM|LARGE
+  pickupCounty       String
+  pickupAddress      String
+  pickupContactName  String
+  pickupContactPhone String
+  dropCounty         String
+  dropAddress        String
+  dropContactName    String
+  dropContactPhone   String
+  status             String   @default("OPEN") // OPEN|ASSIGNED|PICKED_UP|IN_TRANSIT|DELIVERED|FAILED|CANCELLED
+  feeMinor           Int      @default(0) // quoted by the partner at acceptance
+  otpHash            String? // bcrypt hash of the drop-off handover OTP
+  otpHint            String? // last 2 digits for UX
+  otpExpiresAt       DateTime? // absolute TTL for the drop-off code (issued at acceptance)
+  qrToken            String? @unique // LEGACY plaintext token — pre-hardening rows only; never written by new code
+  qrTokenHash        String? @unique // sha256(qrToken) — the only field verification consults
+  qrTokenEnc         String? // AES-256-GCM sealed raw token — requester QR rendering only
+  podPhotos          String? // JSON string[] — proof-of-delivery evidence
+  failReason         String?
+  pickupAt           DateTime?
+  deliveredAt        DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  events DeliveryJobEvent[]
+
+  @@index([status, createdAt])
+  @@index([requestedByUserId])
+  @@index([partnerId])
+}
+
+model DeliveryJobEvent {
+  id        String      @id @default(cuid())
+  jobId     String
+  job       DeliveryJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  type      String // CREATED|ASSIGNED|ACCEPTED|DECLINED|PICKED_UP|IN_TRANSIT|DELIVERED|FAILED|CANCELLED|NOTE
+  actorId   String?
+  actorName String
+  actorSide String // CUSTOMER | PARTNER | STAFF | SYSTEM
+  note      String?
+  createdAt DateTime    @default(now())
+
+  @@index([jobId, createdAt])
+}
+
+// ───────────────────── Unified messaging (customer ⇄ business) ─────────────────────
+
+model Conversation {
+  id                 String   @id @default(cuid())
+  orgId              String
+  org                Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  customerId         String
+  customer           User     @relation("Conversations", fields: [customerId], references: [id])
+  subject            String? // e.g. "Accident repair — KDJ 345K"
+  vehicleId          String? // optional vehicle listing reference
+  vehicle            Vehicle? @relation(fields: [vehicleId], references: [id])
+  serviceId          String? // optional garage service reference
+  kind               String   @default("GENERAL") // GENERAL|QUOTE|BOOKING|VEHICLE_ENQUIRY|SUPPORT
+  status             String   @default("OPEN") // OPEN|CLOSED
+  lastMessageAt      DateTime @default(now())
+  lastMessagePreview String?
+  unreadForOrg       Boolean  @default(false)
+  unreadForCustomer  Boolean  @default(false)
+  orgArchived        Boolean  @default(false)
+  customerArchived   Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  messages ConversationMessage[]
+
+  @@index([orgId, lastMessageAt])
+  @@index([customerId, lastMessageAt])
+}
+
+model ConversationMessage {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String? // null → system note
+  senderName     String
+  senderSide     String // CUSTOMER|ORG|SYSTEM
+  body           String
+  attachments    String? // JSON string[] of attachment urls
+  refType        String? // QUOTE|BOOKING|SERVICE_REQUEST|VEHICLE
+  refId          String?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+// ───────────── Garage Vehicle Protection — custody / handover ─────────────
+
+model VehicleCustody {
+  id                   String    @id @default(cuid())
+  refCode              String    @unique
+  orgId                String
+  org                  Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  customerId           String
+  customer             User      @relation("Custodies", fields: [customerId], references: [id])
+  myVehicleId          String?   // link to a My Garage vehicle record
+  vehicleDesc          String    // "Toyota Prado 2018, KDJ 345K"
+  plate                String?
+  odometerKm           Int?
+  fuelLevel            String?   // E|QUARTER|HALF|THREE_QUARTER|FULL
+  conditionNotes       String?   // existing damage declared by customer
+  photos               String?   // JSON string[] — drop-off condition evidence
+  valuables            String?   // declared personal property left inside
+  requestedWork        String
+  authorisedSpendMinor Int?      // agreed spending cap
+  roadTestAllowed      Boolean   @default(false)
+  status               String    @default("HANDOVER_REQUESTED")
+  // HANDOVER_REQUESTED|RECEIVED|INSPECTION|AWAITING_APPROVAL|WORK_IN_PROGRESS|ROAD_TEST_REQUESTED|READY_FOR_COLLECTION|COLLECTION_PENDING|RETURNED|DISPUTED|INCIDENT
+  receivedAt           DateTime?
+  receivedByStaffName  String?
+  readyAt              DateTime?
+  completedWork        String?
+  finalOdometerKm      Int?
+  finalNotes           String?
+  completionPhotos     String?   // JSON string[]
+  costMinor            Int?
+  collectedAt          DateTime?
+  collectedByName      String?
+  returnedAt           DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  events       CustodyEvent[]
+  roadTests    RoadTest[]
+  collectionAuth CollectionAuthorisation?
+
+  @@index([orgId, status])
+  @@index([customerId, status])
+}
+
+model CustodyEvent {
+  id         String         @id @default(cuid())
+  custodyId  String
+  custody    VehicleCustody @relation(fields: [custodyId], references: [id], onDelete: Cascade)
+  type       String // STATUS_CHANGE|NOTE|ROAD_TEST|DISPUTE|INCIDENT|HANDOVER|COLLECTION
+  fromStatus String?
+  toStatus   String?
+  actorId    String?
+  actorName  String
+  actorSide  String // CUSTOMER|ORG|SYSTEM
+  note       String?
+  createdAt  DateTime       @default(now())
+
+  @@index([custodyId, createdAt])
+}
+
+model RoadTest {
+  id              String         @id @default(cuid())
+  custodyId       String
+  custody         VehicleCustody @relation(fields: [custodyId], references: [id], onDelete: Cascade)
+  purpose         String
+  driverName      String
+  startOdometerKm Int?
+  endOdometerKm   Int?
+  requestedAt     DateTime       @default(now())
+  authorisedAt    DateTime? // customer approval
+  startedAt       DateTime?
+  endedAt         DateTime?
+  status          String         @default("REQUESTED") // REQUESTED|AUTHORISED|IN_PROGRESS|COMPLETED|DECLINED
+  notes           String?
+  incident        Boolean        @default(false)
+
+  @@index([custodyId])
+}
+
+model CollectionAuthorisation {
+  id             String         @id @default(cuid())
+  custodyId      String         @unique
+  custody        VehicleCustody @relation(fields: [custodyId], references: [id], onDelete: Cascade)
+  collectorName  String
+  collectorPhone String
+  authCodeHash   String // bcrypt hash of the single-use code
+  codeHint       String? // last 2 chars shown for verification UX
+  expiresAt      DateTime
+  usedAt         DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime       @default(now())
+}
+
+// ───────────── Showroom test-drive appointments ─────────────
+
+model TestDrive {
+  id               String   @id @default(cuid())
+  refCode          String   @unique
+  orgId            String
+  org              Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  vehicleId        String
+  vehicle          Vehicle  @relation(fields: [vehicleId], references: [id])
+  customerId       String
+  customer         User     @relation("TestDrives", fields: [customerId], references: [id])
+  scheduledAt      DateTime
+  status           String   @default("REQUESTED") // REQUESTED|CONFIRMED|IN_PROGRESS|COMPLETED|NO_SHOW|CANCELLED
+  licenceConfirmed Boolean  @default(false) // customer confirms valid licence
+  odometerOut      Int?
+  odometerIn       Int?
+  fuelOut          String?
+  fuelIn           String?
+  conditionOut     String?
+  conditionIn      String?
+  releasedBy       String? // staff who authorised vehicle release
+  returnedBy       String?
+  startedAt        DateTime?
+  endedAt          DateTime?
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([orgId, status])
+  @@index([customerId])
+}
+
+// ───────────── Security incidents ─────────────
+
+model SecurityIncident {
+  id             String   @id @default(cuid())
+  refCode        String   @unique
+  category       String
+  // STOLEN_VEHICLE|MISSING_FROM_GARAGE|TEST_DRIVE_NOT_RETURNED|UNAUTHORISED_USE|UNAUTHORISED_RELEASE|DAMAGE_IN_CUSTODY|MISSING_PROPERTY|OWNERSHIP_FRAUD|FAKE_DOCS|MISCONDUCT|CUSTOMER_FRAUD|OTHER
+  reporterId     String
+  reporter       User     @relation("Incidents", fields: [reporterId], references: [id])
+  reporterSide   String // CUSTOMER|ORG
+  orgId          String? // involved business (plain ref, no cascade)
+  custodyId      String?
+  testDriveId    String?
+  vehicleDesc    String?
+  subjectDesc    String? // restricted: person/organisation under review
+  title          String
+  details        String
+  evidence       String? // JSON [{url,name,uploadedAt}]
+  status         String   @default("OPEN") // OPEN|UNDER_REVIEW|RESOLVED|DISMISSED|ESCALATED
+  severity       String   @default("MEDIUM") // LOW|MEDIUM|HIGH|CRITICAL
+  assignedTo     String?
+  resolutionNote String?
+  resolvedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  timeline IncidentEvent[]
+
+  @@index([status, severity])
+}
+
+model IncidentEvent {
+  id         String           @id @default(cuid())
+  incidentId String
+  incident   SecurityIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  type       String // CREATED|NOTE|STATUS_CHANGE|EVIDENCE|ESCALATION|RESOLUTION
+  actorId    String?
+  actorName  String
+  note       String?
+  createdAt  DateTime         @default(now())
+}
+
+model Org {
+  id          String   @id @default(cuid())
+  type        String // DEALER | GARAGE | SUPPLIER
+  verified    Boolean  @default(false) // set when onboarding application is approved + docs reviewed
+  // Garage procurement: purchase orders above this threshold require owner approval (minor units, null = no approval gate)
+  poApprovalThresholdMinor Int?
+  supplierRating   Float?  // cached average of OrgReview ratings
+  supplierRiskScore Int    @default(0) // 0 = clean; admin raises on fraud/disputes (>=60 = high risk)
+  name        String
+  regNo       String?
+  county      String
+  town        String?
+  location    String?
+  phone       String?
+  email       String?
+  description String?
+  status      String   @default("ACTIVE") // ACTIVE | SUSPENDED
+  isDemo      Boolean  @default(false) // demo-experience organisation: demo users can act on it; real users' data never mixes
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members    OrgMember[]
+  vehicles   Vehicle[]
+  offers     Offer[]
+  buyingReqs BuyingRequest[]
+  services   GarageService[]
+  quotes     Quote[]
+  bookings   Booking[]
+  reviews    OrgReview[]
+  invoices   Invoice[]
+  subscription Subscription?
+  campaigns  Campaign[]
+  spotlightCampaigns SpotlightCampaign[]
+
+  // ── Storefront (public business page) ──
+  logoUrl         String?
+  coverUrl        String?
+  gallery         String? // JSON string[] of image urls
+  openingHours    String? // JSON {"mon":["08:00","18:00"],…} null value = closed
+  specialities    String? // JSON string[]
+  faqs            String? // JSON [{q,a}]
+  serviceAreas    String? // JSON string[] of counties/areas served
+  whatsappEnabled Boolean @default(false)
+  callEnabled     Boolean @default(true)
+  responseMinutes Int? // expected response time in minutes (self-reported)
+
+  // ── Relations ──
+  conversations Conversation[]
+  custodies     VehicleCustody[]
+  testDrives    TestDrive[]
+
+  // ── Supply network & multi-branch ──
+  branches        OrgBranch[]
+  products        Product[]
+  membershipTiers MembershipTier[]
+  trustProgrammes TrustProgramme[]
+  creditIssued    CreditFacility[] @relation("CreditIssuer")
+  poAsGarage      PurchaseOrder[]  @relation("POGarage")
+  poAsSupplier    PurchaseOrder[]  @relation("POSupplier")
+  quoteOffers     QuoteOffer[]
+  vehicleTransfers VehicleTransfer[] @relation("TransferOwner")
+  memberOrg       BusinessMembership[] @relation("MembershipOrg")
+  customerOrdersAsSupplier CustomerOrder[] @relation("CustomerOrderSupplier")
+  verificationDocuments VerificationDocument[] @relation("DocumentOrg")
+  settlements    Settlement[] @relation("SupplierSettlements")
+}
+
+model OrgMember {
+  id     String   @id @default(cuid())
+  orgId  String
+  userId String
+  role   String // OWNER | MANAGER | SALES | FINANCE | STAFF (dealer) / OWNER | MANAGER | MECHANIC | STAFF (garage)
+  org    Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([orgId, userId])
+  @@index([userId])
+}
+
+// ───────────────────────── Dealer / Garage onboarding ─────────────────────────
+
+model Application {
+  id               String    @id @default(cuid())
+  refCode          String    @unique
+  type             String // DEALER | GARAGE | SELLER | LOGISTICS
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgName          String
+  regNo            String?
+  county           String
+  town             String?
+  physicalAddress  String?
+  phone            String
+  email            String?
+  representative   String
+  accountType      String? // dealer plan interest
+  categories       String? // garage: comma separated service categories
+  documents        String? // JSON [{name,url,uploadedAt}]
+  consent          Boolean   @default(false)
+  notes            String?
+  status           String    @default("DRAFT") // DRAFT|SUBMITTED|UNDER_REVIEW|MORE_INFO_REQUIRED|RESUBMITTED|APPROVED|REJECTED|SUSPENDED|REVOKED
+  reviewSlaHours   Int       @default(24)
+  submittedAt      DateTime?
+  reviewOwnerId    String?
+  reviewOwnerName  String?
+  decisionNote     String?
+  infoRequestedAt  DateTime?
+  correctionsDueAt DateTime?
+  lastReminderAt   DateTime?
+  reminderCount    Int       @default(0)
+  escalated        Boolean   @default(false)
+  escalatedAt      DateTime?
+  orgId            String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  events ApplicationEvent[]
+  verificationDocuments VerificationDocument[]
+
+  @@index([status, submittedAt])
+}
+
+model ApplicationEvent {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  type          String // SUBMITTED|REVIEW_ASSIGNED|INFO_REQUESTED|RESUBMITTED|REMINDER|ESCALATED|APPROVED|REJECTED|NOTE|STATUS_CHANGED
+  actorId       String?
+  actorName     String?
+  note          String?
+  createdAt     DateTime    @default(now())
+}
+
+// ─────────────────────────────── Marketplace ───────────────────────────────
+
+model Vehicle {
+  id               String   @id @default(cuid())
+  refCode          String   @unique
+  ownerId          String
+  owner            User     @relation("VehicleOwner", fields: [ownerId], references: [id])
+  orgId            String?
+  org              Org?     @relation(fields: [orgId], references: [id])
+  make             String
+  model            String
+  year             Int
+  priceMinor       Int
+  currency         String   @default("KES")
+  mileageKm        Int
+  fuel             String // PETROL|DIESEL|HYBRID|ELECTRIC
+  transmission     String // MANUAL|AUTOMATIC
+  bodyType         String // SUV|SEDAN|HATCHBACK|PICKUP|MINIVAN|COUPE|WAGON|MOTORBIKE|TRUCK
+  engineCc         Int?
+  condition        String // BRAND_NEW|FOREIGN_USED|LOCAL_USED
+  county           String
+  town             String?
+  color            String
+  description      String
+  branchId         String?  // showroom branch holding this vehicle (single authoritative inventory record)
+  branch           OrgBranch? @relation(fields: [branchId], references: [id])
+  sellerType       String   @default("PRIVATE") // PRIVATE|DEALER
+  status           String   @default("DRAFT") // DRAFT|PENDING_REVIEW|PUBLISHED|RESERVED|SOLD|REJECTED|SUSPENDED|EXPIRED
+  reviewNote       String?
+  matchWithDealers Boolean  @default(false)
+  featured         Boolean  @default(false)
+  views            Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  photos   VehiclePhoto[]
+  events   ListingEvent[]
+  savedBy  SavedVehicle[]
+  enquiries Enquiry[]
+  offers   Offer[]
+  campaigns Campaign[]
+  conversations Conversation[]
+  testDrives    TestDrive[]
+  transfers VehicleTransfer[]
+
+  @@index([status, make])
+  @@index([status, bodyType])
+  @@index([status, priceMinor])
+  @@index([status, county])
+  @@index([status, createdAt])
+  @@index([ownerId])
+  @@index([orgId])
+}
+
+model VehiclePhoto {
+  id        String  @id @default(cuid())
+  vehicleId String
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  url       String
+  order     Int     @default(0)
+}
+
+model ListingEvent {
+  id        String   @id @default(cuid())
+  vehicleId String
+  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  from      String?
+  to        String
+  actorId   String?
+  actorName String?
+  note      String?
+  createdAt DateTime @default(now())
+}
+
+model SavedVehicle {
+  id        String   @id @default(cuid())
+  userId    String
+  vehicleId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, vehicleId])
+}
+
+model SavedSearch {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  query     String
+  alertsOn  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+}
+
+model Enquiry {
+  id         String   @id @default(cuid())
+  refCode    String   @unique
+  vehicleId  String
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  message    String
+  phoneShare Boolean  @default(true)
+  phone      String?
+  status     String   @default("OPEN") // OPEN|ANSWERED|CLOSED
+  assignedToId String? // dealership/garage staff member handling this enquiry (org member userId)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  messages EnquiryMessage[]
+
+  @@index([vehicleId])
+  @@index([userId])
+  @@index([status, createdAt])
+}
+
+model EnquiryMessage {
+  id        String   @id @default(cuid())
+  enquiryId String
+  enquiry   Enquiry  @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  senderId  String
+  senderName String
+  senderSide String // CUSTOMER|SELLER
+  body      String
+  createdAt DateTime @default(now())
+}
+
+model Offer {
+  id          String    @id @default(cuid())
+  vehicleId   String
+  vehicle     Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  orgId       String
+  org         Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  amountMinor Int
+  message     String?
+  status      String    @default("PENDING") // PENDING|ACCEPTED|REJECTED|EXPIRED|WITHDRAWN
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model BuyingRequest {
+  id          String    @id @default(cuid())
+  orgId       String
+  org         Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  make        String
+  model       String?
+  yearFrom    Int?
+  yearTo      Int?
+  budgetMinor Int?
+  notes       String?
+  status      String    @default("OPEN") // OPEN|CLOSED
+  createdAt   DateTime  @default(now())
+}
+
+// ───────────────────────────── Garage & services ─────────────────────────────
+
+model GarageService {
+  id             String   @id @default(cuid())
+  orgId          String
+  org            Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  category       String // GENERAL_SERVICE|MECHANICAL|ELECTRICAL|TYRES|BODYWORK|DETAILING|MODIFICATIONS|AUDIO|INSPECTION|TOWING|ROADSIDE|OTHER
+  title          String
+  description    String?
+  priceFromMinor Int?
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+}
+
+model ServiceRequest {
+  id          String    @id @default(cuid())
+  refCode     String    @unique
+  customerId  String
+  customer    User      @relation(fields: [customerId], references: [id])
+  category    String
+  vehicleDesc String?
+  description String
+  county      String
+  town        String?
+  status      String    @default("OPEN") // OPEN|QUOTING|BOOKED|IN_PROGRESS|COMPLETED|CANCELLED|EXPIRED
+  configId    String? // customizer share id if originated from a 3D configuration
+  myVehicleId String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  quotes  Quote[]
+  booking Booking?
+}
+
+model Quote {
+  id          String    @id @default(cuid())
+  requestId   String
+  request     ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  orgId       String
+  org         Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  amountMinor Int
+  leadDays    Int?
+  message     String?
+  status      String    @default("PENDING") // PENDING|ACCEPTED|DECLINED|EXPIRED
+  createdAt   DateTime  @default(now())
+
+  @@unique([requestId, orgId])
+}
+
+model Booking {
+  id          String    @id @default(cuid())
+  requestId   String    @unique
+  request     ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  orgId       String
+  org         Org       @relation(fields: [orgId], references: [id])
+  scheduledAt DateTime?
+  status      String    @default("CONFIRMED") // CONFIRMED|IN_PROGRESS|COMPLETED|CANCELLED
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model OrgReview {
+  id        String   @id @default(cuid())
+  orgId     String
+  org       Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  rating    Int // 1..5
+  comment   String?
+  createdAt DateTime @default(now())
+
+  @@unique([orgId, authorId])
+}
+
+model RoadsideRequest {
+  id            String    @id @default(cuid())
+  refCode       String    @unique
+  userId        String
+  user          User      @relation(fields: [userId], references: [id])
+  name          String
+  phone         String
+  county        String
+  location      String
+  issue         String // TOW|FLAT_TYRE|BATTERY|FUEL|ENGINE|LOCKOUT|OTHER
+  details       String?
+  status        String    @default("REQUESTED") // REQUESTED|ACCEPTED|COMPLETED|CANCELLED
+  providerOrgId String?
+  providerNote  String?
+  acceptedAt    DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+}
+
+// ───────────────────────────── My Garage (owner records) ─────────────────────────────
+
+model MyVehicle {
+  id                 String    @id @default(cuid())
+  userId             String
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  make               String
+  model              String
+  year               Int?
+  plate              String?
+  color              String?
+  mileageKm          Int?
+  purchaseDate       DateTime?
+  purchasePriceMinor Int?
+  notes              String?
+  createdAt          DateTime  @default(now())
+
+  records ServiceRecord[]
+  reminders Reminder[]
+}
+
+model ServiceRecord {
+  id          String    @id @default(cuid())
+  myVehicleId String
+  myVehicle   MyVehicle @relation(fields: [myVehicleId], references: [id], onDelete: Cascade)
+  date        DateTime
+  type        String // SERVICE|REPAIR|INSPECTION|MODIFICATION|OTHER
+  description String?
+  costMinor   Int?
+  mileageKm   Int?
+  garageOrgId String?
+  receiptUrl  String?
+  createdAt   DateTime  @default(now())
+}
+
+model Reminder {
+  id           String    @id @default(cuid())
+  myVehicleId  String
+  myVehicle    MyVehicle @relation(fields: [myVehicleId], references: [id], onDelete: Cascade)
+  type         String // SERVICE|INSURANCE|INSPECTION|LICENSE|CUSTOM
+  title        String
+  dueDate      DateTime
+  intervalDays Int?
+  status       String    @default("ACTIVE") // ACTIVE|DONE|DISMISSED
+  createdAt    DateTime  @default(now())
+
+  @@index([status, dueDate])
+}
+
+// ───────────────────────────── 3D Customizer ─────────────────────────────
+
+model CustomizerConfig {
+  id        String   @id @default(cuid())
+  shareId   String   @unique
+  modelId   String
+  config    String // JSON of validated configuration
+  userId    String?
+  views     Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+// ───────────────────────────── Community ─────────────────────────────
+
+model CommunityPost {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  title       String
+  body        String
+  category    String   @default("GENERAL") // GENERAL|QUESTION|SHOWCASE|EVENT|WANTED|FEATURE_REQUEST
+  linkRef     String? // vehicle ref or other link
+  pollOptions String? // JSON [{text, userIds:[]}]
+  status      String   @default("PUBLISHED") // PUBLISHED|HIDDEN|FLAGGED
+  isSponsored Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  comments  PostComment[]
+  reactions PostReaction[]
+}
+
+model PostComment {
+  id        String        @id @default(cuid())
+  postId    String
+  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id])
+  body      String
+  status    String        @default("PUBLISHED") // PUBLISHED|HIDDEN
+  createdAt DateTime      @default(now())
+}
+
+model PostReaction {
+  id     String        @id @default(cuid())
+  postId String
+  post   CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId String
+  type   String        @default("LIKE")
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+}
+
+model Follow {
+  id          String @id @default(cuid())
+  followerId  String
+  follower    User   @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId String
+  following   User   @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+}
+
+model Report {
+  id             String    @id @default(cuid())
+  reporterId     String
+  reporter       User      @relation("Reporter", fields: [reporterId], references: [id])
+  targetType     String // LISTING|POST|COMMENT|USER
+  targetId       String
+  reason         String
+  details        String?
+  status         String    @default("OPEN") // OPEN|RESOLVED|DISMISSED
+  resolvedBy     String?
+  resolutionNote String?
+  createdAt      DateTime  @default(now())
+}
+
+// ───────────────────────── Notifications ─────────────────────────
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  deliveries NotificationDelivery[]
+
+  @@index([userId, readAt])
+}
+
+model NotificationDelivery {
+  id             String       @id @default(cuid())
+  notificationId String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  channel        String // IN_APP|EMAIL|SMS
+  status         String // SENT|QUEUED|FAILED
+  attempts       Int          @default(0)
+  lastError      String?
+  createdAt      DateTime     @default(now())
+}
+
+// ───────────────────────── Billing & growth ─────────────────────────
+
+model Plan {
+  code           String  @id
+  name           String
+  audience       String // DEALER|GARAGE
+  priceMinor     Int
+  currency       String  @default("KES")
+  intervalMonths Int     @default(1)
+  listingLimit   Int
+  featuredLimit  Int
+  staffLimit     Int
+  features       String? // JSON string array
+  active         Boolean @default(true)
+}
+
+model Subscription {
+  id               String   @id @default(cuid())
+  orgId            String   @unique
+  org              Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  planCode         String
+  status           String   @default("ACTIVE") // ACTIVE|CANCELLED|PAST_DUE
+  startedAt        DateTime @default(now())
+  currentPeriodEnd DateTime
+}
+
+model Invoice {
+  id          String    @id @default(cuid())
+  refCode     String    @unique
+  orgId       String?
+  org         Org?      @relation(fields: [orgId], references: [id])
+  userId      String?
+  type        String // SUBSCRIPTION|CAMPAIGN|LEAD_FEE
+  description String
+  amountMinor Int
+  currency    String    @default("KES")
+  status      String    @default("PENDING") // PENDING|PAID|OVERDUE|CANCELLED|REFUNDED
+  periodStart DateTime?
+  periodEnd   DateTime?
+  issuedAt    DateTime  @default(now())
+  dueDate     DateTime?
+  paidAt      DateTime?
+  paidVia     String? // MPESA|MANUAL
+  payments    PaymentAttempt[]
+  memberships BusinessMembership[]
+  customerOrders CustomerOrder[]   @relation("CustomerOrderInvoice")
+
+  @@index([orgId, status])
+  @@index([userId, status])
+  @@index([dueDate])
+}
+
+model PaymentAttempt {
+  id                String    @id @default(cuid())
+  invoiceId         String
+  invoice           Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  provider          String    @default("MPESA_DARAJA")
+  phone             String
+  amountMinor       Int
+  status            String    @default("INITIATED") // INITIATED|PENDING|SUCCESS|FAILED|CANCELLED
+  merchantRequestId String?
+  checkoutRequestId String?   @unique
+  resultCode        Int?
+  resultDesc        String?
+  callbackRaw       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([invoiceId])
+  @@index([status, createdAt])
+}
+
+model CampaignPackage {
+  code        String  @id
+  name        String
+  days        Int
+  priceMinor  Int
+  currency    String  @default("KES")
+  description String?
+  active      Boolean @default(true)
+}
+
+model Campaign {
+  id          String    @id @default(cuid())
+  refCode     String    @unique
+  orgId       String
+  org         Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  vehicleId   String
+  vehicle     Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  packageCode String
+  status      String    @default("PENDING_PAYMENT") // PENDING_PAYMENT|ACTIVE|ENDED|CANCELLED
+  startsAt    DateTime?
+  endsAt      DateTime?
+  impressions Int       @default(0)
+  clicks      Int       @default(0)
+  invoiceId   String?
+  createdAt   DateTime  @default(now())
+}
+
+model SupportTicket {
+  id        String    @id @default(cuid())
+  refCode   String    @unique
+  userId    String?
+  name      String
+  email     String
+  subject   String
+  message   String
+  status    String    @default("OPEN") // OPEN|IN_PROGRESS|RESOLVED
+  response  String?
+  createdAt DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@index([userId])
+}
+
+// ───────────────────────── Ops & auditing ─────────────────────────
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorName  String?
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   String?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([action])
+}
+
+model AiUsage {
+  id        String   @id @default(cuid())
+  userId    String?
+  feature   String
+  ok        Boolean
+  error     String?
+  createdAt DateTime @default(now())
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String // JSON
+  updatedAt DateTime @updatedAt
+}
+
+model ViewEvent {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  createdAt DateTime @default(now())
+}
+
+// ───────────────────────── CARMAZE Partner Network ─────────────────────────
+// Inspection, insurance, finance, towing, parts, transport partners.
+// Partners are only publicly listed after real verification (status APPROVED
+// + verified). Applications come from the public form; staff approve in the
+// Control Center. Suspended partners disappear from public listings.
+
+model Partner {
+  id           String   @id @default(cuid())
+  refCode      String   @unique
+  name         String
+  category     String   // INSPECTION | INSURANCE | FINANCE | TOWING | PARTS | TRANSPORT | OTHER
+  county       String
+  serviceAreas String?  // JSON string[] of counties/areas served
+  description  String?
+  logoUrl      String?
+  coverUrl     String?
+  phone        String?
+  email        String?
+  whatsapp     Boolean  @default(false)
+  website      String?
+  contactName  String?
+  status       String   @default("PENDING") // PENDING | APPROVED | SUSPENDED | REJECTED
+  verified     Boolean  @default(false)
+  rating       Float?   // computed from partner feedback; null = no ratings yet
+  referrals    Int      @default(0) // tracked referral requests sent via the platform
+  notes        String?  // internal staff notes — never exposed publicly
+  rejectionReason String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  requests PartnerRequest[]
+}
+
+// A customer request routed to a partner (referral tracking + audit trail).
+model PartnerRequest {
+  id        String   @id @default(cuid())
+  refCode   String   @unique
+  partnerId String
+  partner   Partner  @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  userId    String?
+  name      String
+  phone     String
+  email     String?
+  county    String
+  message   String
+  status    String   @default("NEW") // NEW | CONTACTED | CLOSED
+  createdAt DateTime @default(now())
+}
+
+// ───────────────────── CARMAZE Loyalty & Referrals ─────────────────────
+// Transparent points ledger. Points are earned through real, verifiable
+// activity (referrals that complete registration, eligible reviews,
+// completed garage services). Points are never purchasable.
+
+model LoyaltyLedger {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  points    Int      // positive = earned, negative = redeemed
+  reason    String   // REFERRAL_SIGNUP | REVIEW_EARNED | SERVICE_COMPLETED | ADJUSTMENT
+  refType   String?  // e.g. USER, ORG_REVIEW, BOOKING
+  refId     String?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([reason])
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// CARMAZE AUTOMOTIVE SUPPLY NETWORK
+// Extends the platform (same Org/User identity graph) with a verified
+// B2B supply marketplace: multi-branch businesses, structured product
+// catalogue with fitment data, protected supplier→garage orders with
+// delivery verification, and governed business programmes.
+// Money stays in integer minor units. JSON is stored as strings.
+// ═══════════════════════════════════════════════════════════════════════
+
+// ───────────────────── Multi-branch infrastructure ─────────────────────
+// One branch model serves garages, showrooms and suppliers (warehouses).
+
+model OrgBranch {
+  id             String   @id @default(cuid())
+  orgId          String
+  org            Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name           String
+  code           String   // short business-wide code, unique per org
+  kind           String   @default("BRANCH") // BRANCH | WAREHOUSE
+  isPrimary      Boolean  @default(false)
+  address        String?
+  county         String
+  town           String?
+  lat            Float?
+  lng            Float?
+  phone          String?
+  managerName    String?
+  operatingHours String?  // JSON {"mon":["08:00","18:00"],…}
+  deliveryAreas  String?  // JSON string[] of counties/areas served
+  status         String   @default("ACTIVE") // ACTIVE | CLOSED
+
+  vehicles      Vehicle[]
+  productStocks ProductStock[]
+  stockMovements StockMovement[]
+  transfersOut  VehicleTransfer[] @relation("TransferFromBranch")
+  transfersIn   VehicleTransfer[] @relation("TransferToBranch")
+  poDestinations PurchaseOrder[]  @relation("PODestinationBranch")
+  deliveriesFrom Delivery[]        @relation("DeliverySupplierBranch")
+
+  @@unique([orgId, code])
+  @@index([orgId, status])
+}
+
+// ───────────────────────── Product catalogue ─────────────────────────
+
+model ProductCategory {
+  id        String  @id @default(cuid())
+  slug      String  @unique
+  name      String
+  parentSlug String? // one-level tree via slug reference
+  sortOrder Int     @default(0)
+  active    Boolean @default(true)
+
+  products Product[]
+}
+
+model Product {
+  id                String   @id @default(cuid())
+  refCode           String   @unique
+  supplierOrgId     String
+  supplier          Org      @relation(fields: [supplierOrgId], references: [id], onDelete: Cascade)
+  categoryId        String
+  category          ProductCategory @relation(fields: [categoryId], references: [id])
+  name              String
+  sku               String   // unique per supplier
+  mpn               String?  // manufacturer part number
+  oemRef            String?  // OEM reference where available
+  brand             String?
+  description       String
+  condition         String   @default("NEW") // NEW | REFURBISHED | USED
+  unitPriceMinor    Int
+  wholesalePriceMinor Int?
+  wholesaleMinQty   Int      @default(0) // qty required to unlock wholesale price
+  currency          String   @default("KES")
+  taxRatePct        Float    @default(0)
+  warrantyMonths    Int      @default(0) // 0 = none offered
+  returnable        Boolean  @default(false)
+  images            String?  // JSON string[] of image urls
+  tags              String?  // JSON string[]
+  vehicleMakes      String?  // JSON string[] quick-filter makes
+  batchTracked      Boolean  @default(false)
+  serialTracked     Boolean  @default(false)
+  // Provenance / authenticity evidence — admin-reviewed, never supplier self-asserted.
+  // JSON { authorizationDocUrl, provenanceNote, authenticator: "ADMIN" | null }
+  provenance        String?
+  authenticityVerified Boolean @default(false) // ONLY settable by platform admins
+  status            String   @default("DRAFT") // DRAFT | PUBLISHED | SUSPENDED | REJECTED
+  featured          Boolean  @default(false)
+  ratingAvg         Float?
+  ratingCount       Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  stocks        ProductStock[]
+  compat        ProductCompatibility[]
+  reviews       ProductReview[]
+  priceHistory  ProductPriceHistory[]
+  poItems       POItem[]
+  stockAlerts   GarageStockAlert[]
+  customerOrderItems CustomerOrderItem[] @relation("CustomerOrderItems")
+
+  @@unique([supplierOrgId, sku])
+  @@index([status, categoryId])
+  @@index([supplierOrgId, status])
+}
+
+model ProductCompatibility {
+  id         String  @id @default(cuid())
+  productId  String
+  product    Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  make       String
+  model      String?
+  yearFrom   Int?
+  yearTo     Int?
+  engine     String? // engine configuration where applicable
+  trim       String?
+  chassis    String? // VIN-prefix / chassis code
+  source     String  @default("SUPPLIER") // SUPPLIER | ADMIN
+  verified   Boolean @default(false) // admin-reviewed fitment
+  note       String?
+
+  @@index([productId])
+  @@index([make, model])
+}
+
+model ProductStock {
+  id           String  @id @default(cuid())
+  productId    String
+  product      Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  branchId     String
+  branch       OrgBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  qtyOnHand    Int     @default(0)
+  qtyReserved  Int     @default(0) // reserved by open orders — prevents overselling
+  reorderLevel Int     @default(0)
+
+  @@unique([productId, branchId])
+  @@index([branchId])
+}
+
+model StockMovement {
+  id        String    @id @default(cuid())
+  branchId  String
+  branch    OrgBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  productId String
+  delta     Int       // +in / -out
+  reason    String    // RESTOCK|SALE|RESERVE|RELEASE|TRANSFER_OUT|TRANSFER_IN|ADJUST|RETURN|DISPUTE_WRITEOFF
+  refType   String?   // PURCHASE_ORDER | STOCK_TRANSFER | MANUAL
+  refId     String?
+  note      String?
+  actorId   String?
+  actorName String?
+  createdAt DateTime  @default(now())
+
+  @@index([productId, createdAt])
+  @@index([branchId, createdAt])
+}
+
+model ProductPriceHistory {
+  id         String   @id @default(cuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  priceMinor Int
+  reason     String   // LIST | UPDATE | PROMO
+  createdAt  DateTime @default(now())
+
+  @@index([productId, createdAt])
+}
+
+model ProductReview {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  rating    Int      // 1..5
+  comment   String?
+  verifiedPurchase Boolean @default(false) // linked to a completed PO item
+  refOrderId String?
+  createdAt DateTime @default(now())
+
+  @@unique([productId, authorId])
+}
+
+// ───────────────────── Purchase orders (garage ⇄ supplier) ─────────────────────
+
+model PurchaseOrder {
+  id                String   @id @default(cuid())
+  refCode           String   @unique
+  garageOrgId       String
+  garage            Org      @relation("POGarage", fields: [garageOrgId], references: [id], onDelete: Cascade)
+  supplierOrgId     String
+  supplier          Org      @relation("POSupplier", fields: [supplierOrgId], references: [id])
+  destinationBranchId String? // garage branch receiving the delivery
+  destinationBranch OrgBranch? @relation("PODestinationBranch", fields: [destinationBranchId], references: [id])
+  createdById       String
+  createdBy         User     @relation("POAuthor", fields: [createdById], references: [id])
+  status            String   @default("SUBMITTED")
+  // SUBMITTED | AWAITING_APPROVAL | ACCEPTED | REVISED | REJECTED | CONFIRMED
+  // | DISPATCHED | IN_TRANSIT | DELIVERED | INSPECTED | COMPLETED | CANCELLED | DISPUTED
+  // (AWAITING_APPROVAL = garage-internal approval gate above spending limit)
+  paymentStatus     String   @default("UNPAID") // UNPAID | PROCESSING | PROTECTED | RELEASED | PARTIALLY_RELEASED | REFUNDED | FAILED
+  inspectionStatus  String?  // ACCEPTED | PARTIAL | ISSUES (set at inspection)
+  subtotalMinor     Int      @default(0)
+  deliveryFeeMinor  Int      @default(0)
+  taxMinor          Int      @default(0)
+  platformFeeMinor  Int      @default(0) // commission recorded separately at release
+  totalMinor        Int      @default(0)
+  acceptedTotalMinor Int?    // total after inspection acceptance (partial acceptance)
+  currency          String   @default("KES")
+  supplierNote      String?  // supplier response note (accept/reject/revise)
+  revisedBySupplier Boolean  @default(false)
+  garageApprovedRevision Boolean @default(false)
+  deliveryMethod    String?  // DIRECT | COLLECTION | MEETUP (set at arrangement, both parties agree)
+  invoiceId         String?  // platform invoice for the order payment
+  deliveryOtpHash   String?  // bcrypt hash of handover OTP
+  commissionRatePct Float?   // snapshot of commission rate applied
+  cancelledReason   String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  items        POItem[]
+  revisions    PORevision[]
+  delivery     Delivery?
+  payment      PaymentAuthorization?
+  refunds      Refund[]
+  disputes     Dispute[]
+  events       POEvent[]
+  settlements  Settlement[] @relation("OrderSettlements")
+
+  @@index([garageOrgId, status])
+  @@index([supplierOrgId, status])
+}
+
+model POItem {
+  id            String   @id @default(cuid())
+  orderId       String
+  order         PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id])
+  qty           Int
+  unitPriceMinor Int     // agreed unit price (garage-approved)
+  lineTotalMinor Int
+  fulfilBranchId String? // supplier warehouse reserved for this line (overselling guard)
+  qtyAccepted   Int?     // set at inspection
+  qtyDelivered  Int?
+  note          String?  // e.g. issue reported at inspection
+  batchNo       String?
+  serialNo      String?
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model PORevision {
+  id          String   @id @default(cuid())
+  orderId     String
+  order       PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  proposedBy  String   // SUPPLIER
+  changesJson String   // JSON [{itemId?, productId, qty, unitPriceMinor, action: UPDATE|REMOVE|ADD}]
+  newTotalMinor Int
+  note        String?
+  status      String   @default("PENDING") // PENDING | APPROVED | DECLINED (garage decision)
+  createdAt   DateTime @default(now())
+
+  @@index([orderId, status])
+}
+
+model POEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  type      String   // CREATED|SUBMITTED|APPROVED|ACCEPTED|REVISED|REVISION_DECISION|CONFIRMED|PAYMENT|DISPATCH|DELIVERED|INSPECTED|RELEASED|COMPLETED|CANCELLED|NOTE
+  actorId   String?
+  actorName String
+  actorSide String   // GARAGE | SUPPLIER | SYSTEM | ADMIN
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+// ───────────────────────── Deliveries & logistics ─────────────────────────
+
+model Delivery {
+  id                String   @id @default(cuid())
+  refCode           String   @unique
+  orderId           String   @unique
+  order             PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  method            String   // DIRECT | COLLECTION | MEETUP
+  status            String   @default("ARRANGING")
+  // ARRANGING | AGREED | DISPATCHED | IN_TRANSIT | DELIVERED | FAILED | CANCELLED | RETURN_PICKUP
+  supplierBranchId  String?
+  supplierBranch    OrgBranch? @relation("DeliverySupplierBranch", fields: [supplierBranchId], references: [id])
+  meetupJson        String?  // JSON {lat,lng,address} — mutually agreed handover location
+  meetupAgreedByGarage   Boolean @default(false)
+  meetupAgreedBySupplier Boolean @default(false)
+  scheduledFor      DateTime?
+  windowLabel       String?  // e.g. "Morning (08:00–12:00)"
+  courierName       String?  // supplier-owned | third-party courier name
+  driverName        String?
+  driverPhone       String?
+  vehicleReg        String?
+  deliveryRef       String?
+  dispatchEvidence  String?  // JSON string[] of evidence urls
+  dispatchedAt      DateTime?
+  expectedAt        DateTime?
+  otpHash           String?  // bcrypt hash of 6-digit handover OTP
+  otpHint           String?  // last 2 digits for UX
+  otpExpiresAt      DateTime? // absolute TTL for the handover OTP (issued at dispatch)
+  qrToken           String?  @unique // LEGACY plaintext token — pre-hardening rows only; never written by new code
+  qrTokenHash       String?  @unique // sha256(qrToken) — the only field verification consults
+  qrTokenEnc        String?  // AES-256-GCM sealed raw token — garage-side QR rendering only
+  deliveredAt       DateTime?
+  handoverJson      String?  // JSON {garageConfirmedAt, supplierConfirmedAt, captureLocation, location, photos[]}
+  garageConfirmAt   DateTime?
+  supplierConfirmAt DateTime?
+  failedReason      String?
+  feeMinor          Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  events DeliveryEvent[]
+
+  @@index([status])
+}
+
+model DeliveryEvent {
+  id         String   @id @default(cuid())
+  deliveryId String
+  delivery   Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  type       String   // ARRANGED|LOCATION_PROPOSED|LOCATION_AGREED|DISPATCHED|IN_TRANSIT|DELIVERED|FAILED|CANCELLED|NOTE
+  actorId    String?
+  actorName  String
+  actorSide  String   // GARAGE | SUPPLIER | SYSTEM
+  note       String?
+  createdAt  DateTime @default(now())
+
+  @@index([deliveryId, createdAt])
+}
+
+// ───────────────── Protected payments, refunds, disputes ─────────────────
+
+model PaymentAuthorization {
+  id             String   @id @default(cuid())
+  refCode        String   @unique
+  orderId        String   @unique
+  order          PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider       String   @default("MPESA_DARAJA") // MPESA_DARAJA | MANUAL_RECONCILED
+  // PROTECTED is set ONLY on provider confirmation (Daraja callback / staff reconciliation).
+  // A dispatch confirmation alone can never set it.
+  status         String   @default("PENDING") // PENDING | PROCESSING | PROTECTED | RELEASED | PARTIALLY_RELEASED | REFUNDED | FAILED | CANCELLED
+  amountMinor    Int
+  currency       String   @default("KES")
+  checkoutRef    String?  @unique // provider transaction reference (CheckoutRequestID)
+  phone          String?
+  resultDesc     String?
+  webhookEvents  String?  // JSON string[] of processed webhook event keys (idempotency)
+  protectedAt    DateTime?
+  releasedAmountMinor Int  @default(0)
+  refundedAmountMinor Int  @default(0)
+  releasedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([status])
+}
+
+model Refund {
+  id             String   @id @default(cuid())
+  refCode        String   @unique
+  orderId        String
+  order          PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  paymentAuthId  String?
+  amountMinor    Int
+  kind           String   // FULL | PARTIAL
+  reason         String
+  status         String   @default("REQUESTED") // REQUESTED | APPROVED | PROCESSED | REJECTED
+  requestedById  String?
+  processedBy    String?  // admin actor name
+  processedAt    DateTime?
+  providerRef    String?
+  createdAt      DateTime @default(now())
+
+  @@index([orderId])
+}
+
+// ── Supplier settlements ─────────────────────────────────────────────────
+// Auditable payout ledger for released protected payments. A settlement is
+// CREATED (PENDING) when a purchase order payment is RELEASED to the
+// supplier's benefit; it becomes SETTLED only when a payout provider confirms
+// the transfer or FINANCE records a manual reconciliation with a reference.
+// No code path ever marks money as moved without that confirmation.
+
+model Settlement {
+  id               String    @id @default(cuid())
+  refCode          String    @unique
+  orgId            String
+  org              Org       @relation("SupplierSettlements", fields: [orgId], references: [id], onDelete: Cascade)
+  orderId          String?
+  order            PurchaseOrder? @relation("OrderSettlements", fields: [orderId], references: [id], onDelete: SetNull)
+  kind             String    @default("PO_RELEASE") // PO_RELEASE | REFUND_ADJUSTMENT | MANUAL
+  amountMinor      Int       // released gross amount this settlement covers
+  commissionMinor  Int       @default(0) // platform commission deducted
+  netMinor         Int       // amount owed to supplier = amountMinor - commissionMinor
+  currency         String    @default("KES")
+  status           String    @default("PENDING") // PENDING | PROCESSING | SETTLED | FAILED | ON_HOLD | CANCELLED
+  provider         String?   // MPESA_B2C | MANUAL
+  providerRef      String?   // provider conversation/receipt reference
+  attempts         Int       @default(0)
+  lastError        String?
+  holdReason       String?
+  reconciledById   String?
+  reconciledByName String?
+  reconciledNote   String?
+  settledAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  events           SettlementEvent[]
+
+  @@unique([orderId, kind]) // one payout row per (order, kind) — DB-enforced idempotency for release/settlement
+  @@index([orgId, status])
+  @@index([status, createdAt])
+  @@index([orderId])
+}
+
+model SettlementEvent {
+  id           String     @id @default(cuid())
+  settlementId String
+  settlement   Settlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  type         String     // CREATED | PAYOUT_ATTEMPT | SETTLED | FAILED | HOLD | HOLD_RELEASED | CANCELLED | NOTE
+  actorId      String?
+  actorName    String?
+  actorSide    String     @default("SYSTEM") // SYSTEM | FINANCE | ADMIN | SUPPLIER
+  note         String?
+  createdAt    DateTime   @default(now())
+
+  @@index([settlementId, createdAt])
+}
+
+model Dispute {
+  id             String   @id @default(cuid())
+  refCode        String   @unique
+  orderId        String?
+  order          PurchaseOrder? @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  // Disputes can also be opened by consumers on their B2C parts orders.
+  customerOrderId String?
+  customerOrder  CustomerOrder? @relation("CustomerOrderDisputes", fields: [customerOrderId], references: [id], onDelete: Cascade)
+  openedById     String
+  openedBySide   String   // GARAGE | SUPPLIER | CUSTOMER
+  reason         String   // MISSING_ITEMS|DAMAGED|WRONG_ITEM|COUNTERFEIT|NOT_RECEIVED|OTHER
+  details        String
+  evidence       String?  // JSON [{url,name,uploadedAt}]
+  amountFrozenMinor Int?  // disputed amount frozen where provider supports it
+  status         String   @default("OPEN") // OPEN | UNDER_REVIEW | RESOLVED | CLOSED
+  resolution     String?  // REFUND_FULL | REFUND_PARTIAL | REPLACEMENT | REJECTED
+  resolutionNote String?
+  resolvedBy     String?
+  resolvedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  events DisputeEvent[]
+
+  @@index([status])
+}
+
+model DisputeEvent {
+  id        String   @id @default(cuid())
+  disputeId String
+  dispute   Dispute  @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+  type      String   // CREATED|NOTE|EVIDENCE|STATUS_CHANGE|RESOLUTION
+  actorId   String?
+  actorName String
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([disputeId, createdAt])
+}
+
+model WarrantyClaim {
+  id           String   @id @default(cuid())
+  refCode      String   @unique
+  orderId      String?
+  productId    String
+  garageOrgId  String
+  supplierOrgId String
+  issue        String
+  status       String   @default("OPEN") // OPEN | APPROVED | REJECTED | RESOLVED
+  resolution   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([supplierOrgId, status])
+}
+
+model PartReturn {
+  id          String   @id @default(cuid())
+  refCode     String   @unique
+  orderId     String
+  reason      String
+  itemsJson   String   // JSON [{productId, qty}]
+  status      String   @default("REQUESTED") // REQUESTED | APPROVED | REJECTED | PICKUP_SCHEDULED | COMPLETED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([orderId])
+}
+
+// ───────────────── Request-a-part quotations (garage → suppliers) ─────────────────
+
+model QuoteRequest {
+  refCode      String   @unique
+  id           String   @id @default(cuid())
+  garageOrgId  String
+  createdById  String
+  createdBy    User     @relation("QuoteReqAuthor", fields: [createdById], references: [id])
+  title        String
+  description  String
+  partNumber   String?
+  photoUrl     String?
+  vehicleJson  String?  // JSON {make, model, year, engine, trim}
+  budgetMinor  Int?
+  deliveryCounty String?
+  status       String   @default("OPEN") // OPEN | QUOTING | CLOSED
+  expiresAt    DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  offers QuoteOffer[]
+
+  @@index([garageOrgId, status])
+}
+
+model QuoteOffer {
+  id            String  @id @default(cuid())
+  requestId     String
+  request       QuoteRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  supplierOrgId String
+  supplier      Org     @relation(fields: [supplierOrgId], references: [id], onDelete: Cascade)
+  amountMinor   Int
+  leadDays      Int?
+  note          String?
+  itemsJson     String? // JSON [{name, partNumber, qty, unitPriceMinor}]
+  status        String  @default("PENDING") // PENDING | ACCEPTED | DECLINED | WITHDRAWN
+  createdAt     DateTime @default(now())
+
+  @@unique([requestId, supplierOrgId])
+  @@index([supplierOrgId, status])
+}
+
+// ───────────── Business memberships (garage/showroom customer programmes) ─────────────
+
+model MembershipTier {
+  id                 String  @id @default(cuid())
+  orgId              String
+  org                Org     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name               String
+  description        String?
+  priceMonthlyMinor  Int
+  priceYearlyMinor   Int?
+  benefits           String  // JSON string[] of benefit statements
+  memberLimit        Int?    // null = unlimited
+  discountCapPct     Int?    // max discount offered, transparency
+  branchScope        String  @default("ALL") // ALL | SELECTED
+  branchesJson       String? // JSON string[] of branch ids when SELECTED
+  terms              String?
+  active             Boolean @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  memberships BusinessMembership[]
+
+  @@index([orgId, active])
+}
+
+model BusinessMembership {
+  id             String   @id @default(cuid())
+  refCode        String   @unique
+  tierId         String
+  tier           MembershipTier @relation(fields: [tierId], references: [id], onDelete: Cascade)
+  orgId          String   // participating business (denormalised for tenancy checks)
+  org            Org      @relation("MembershipOrg", fields: [orgId], references: [id])
+  customerId     String
+  customer       User     @relation("MembershipCustomer", fields: [customerId], references: [id])
+  billingPeriod  String   // MONTHLY | YEARLY
+  status         String   @default("PENDING_PAYMENT") // PENDING_PAYMENT | ACTIVE | CANCELLED | EXPIRED
+  startedAt      DateTime?
+  currentPeriodEnd DateTime?
+  cancelledAt    DateTime?
+  invoiceId      String?
+  invoice        Invoice? @relation(fields: [invoiceId], references: [id])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  redemptions MembershipRedemption[]
+
+  @@unique([orgId, customerId]) // DB-enforced: one membership per customer per business
+  @@index([customerId, status])
+  @@index([orgId, status])
+}
+
+model MembershipRedemption {
+  id           String   @id @default(cuid())
+  membershipId String
+  membership   BusinessMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  benefit      String
+  periodKey    String   // e.g. "2025-11" — one redemption per benefit per period
+  refType      String?
+  refId        String?
+  createdAt    DateTime @default(now())
+
+  @@unique([membershipId, benefit, periodKey])
+}
+
+// ───────────── Trusted Customer Programme (business-private) ─────────────
+
+model TrustProgramme {
+  id          String  @id @default(cuid())
+  orgId       String
+  org         Org     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  terms       String?
+  status      String  @default("ACTIVE") // ACTIVE | PAUSED
+  createdAt   DateTime @default(now())
+
+  members TrustMember[]
+
+  @@unique([orgId])
+}
+
+model TrustMember {
+  id              String   @id @default(cuid())
+  programmeId     String
+  programme       TrustProgramme @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  customerId      String
+  customer        User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  // Internal business relationship label — NOT a universal credit rating and
+  // never shared with other businesses.
+  label           String   @default("NEW") // NEW|REGULAR|LOYAL|PREFERRED|TRUSTED|SUSPENDED
+  invitedById     String?
+  approvedAt      DateTime?
+  termsAcceptedAt DateTime?
+  note            String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([programmeId, customerId])
+}
+
+// ───────────── Business-controlled customer credit ledger ─────────────
+// Management technology only — the platform is not a lender. Each business
+// independently approves its own customers; approval never transfers between
+// businesses and is never granted because of a membership purchase.
+
+model CreditFacility {
+  id              String   @id @default(cuid())
+  refCode         String   @unique
+  orgId           String   // issuing business
+  org             Org      @relation("CreditIssuer", fields: [orgId], references: [id], onDelete: Cascade)
+  customerId      String
+  customer        User     @relation("CreditCustomer", fields: [customerId], references: [id])
+  limitMinor      Int
+  depositMinor    Int      @default(0)
+  status          String   @default("PENDING") // PENDING_APPLICATION | OFFERED | ACTIVE | SUSPENDED | CLOSED | REJECTED
+  terms           String?  // repayment terms text agreed by customer
+  approvedAt      DateTime?
+  termsAcceptedAt DateTime?
+  closedAt        DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  entries CreditEntry[]
+
+  @@unique([orgId, customerId])
+}
+
+model CreditEntry {
+  id                String   @id @default(cuid())
+  facilityId        String
+  facility          CreditFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  kind              String   // CHARGE | REPAYMENT | FEE | ADJUSTMENT
+  amountMinor       Int      // CHARGE/FEE positive (increases balance), REPAYMENT negative
+  balanceAfterMinor Int
+  refType           String?  // e.g. BOOKING, SERVICE
+  refId             String?
+  dueDate           DateTime?
+  paidAt            DateTime?
+  note              String?
+  actorId           String?
+  actorName         String?
+  createdAt         DateTime @default(now())
+
+  @@index([facilityId, createdAt])
+}
+
+// ───────────── Inter-branch vehicle transfers (showrooms) ─────────────
+
+model VehicleTransfer {
+  id              String   @id @default(cuid())
+  refCode         String   @unique
+  orgId           String   // owning company
+  org             Org      @relation("TransferOwner", fields: [orgId], references: [id], onDelete: Cascade)
+  vehicleId       String
+  vehicle         Vehicle  @relation(fields: [vehicleId], references: [id])
+  fromBranchId    String
+  fromBranch      OrgBranch @relation("TransferFromBranch", fields: [fromBranchId], references: [id])
+  toBranchId      String
+  toBranch        OrgBranch @relation("TransferToBranch", fields: [toBranchId], references: [id])
+  status          String   @default("REQUESTED") // REQUESTED | APPROVED | DISPATCHED | RECEIVED | CANCELLED | REJECTED
+  conditionOutJson String? // JSON departure condition report {odometer, notes, photos[]}
+  conditionInJson  String? // JSON receipt condition report
+  dispatchRef     String?
+  requestedById   String?
+  approvedById    String?
+  receivedByName  String?
+  dispatchedAt    DateTime?
+  receivedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  events VehicleTransferEvent[]
+
+  @@index([orgId, status])
+}
+
+model VehicleTransferEvent {
+  id          String   @id @default(cuid())
+  transferId  String
+  transfer    VehicleTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  type        String   // REQUESTED|APPROVED|DISPATCHED|RECEIVED|CANCELLED|REJECTED|NOTE
+  actorId     String?
+  actorName   String
+  note        String?
+  createdAt   DateTime @default(now())
+
+  @@index([transferId, createdAt])
+}
+
+// ───────────── Procurement intelligence ─────────────
+
+model GarageStockAlert {
+  id         String  @id @default(cuid())
+  garageOrgId String
+  productId  String
+  product    Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  minQty     Int     @default(1)
+  active     Boolean @default(true)
+  createdAt  DateTime @default(now())
+
+  @@unique([garageOrgId, productId])
+}
+
+model SavedSupplyItem {
+  id         String  @id @default(cuid())
+  userId     String
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetType String  // SUPPLIER | PRODUCT
+  targetId   String
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, targetType, targetId])
+  @@index([userId])
+}
+
+// ───────────── Document verification engine ─────────────
+// Every uploaded verification document lives here with an explicit state
+// machine. Uploading NEVER grants verified status — only a staff reviewer
+// decision (with note, time and actor recorded) moves a document to VERIFIED.
+
+model VerificationDocument {
+  id             String       @id @default(cuid())
+  refCode        String       @unique
+  ownerUserId    String
+  owner          User         @relation("DocumentOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  orgId          String?
+  org            Org?         @relation("DocumentOrg", fields: [orgId], references: [id], onDelete: SetNull)
+  applicationId  String?
+  application    Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  kind           String  // ID_FRONT | ID_BACK | PASSPORT | PIN_CERTIFICATE | BUSINESS_LICENSE | DIRECTOR_ID | LOGBOOK | OWNERSHIP_AUTH | DRIVER_LICENSE | INSURANCE | VEHICLE_REG | REGISTRATION_CERT | SUPPORTING | OTHER
+  label          String?
+  fileUrl        String  // /api/files/<name> — private, permissioned
+  fileName       String
+  // SUBMITTED | UNDER_REVIEW | MORE_INFO_REQUIRED | VERIFIED | REJECTED | EXPIRED | SUPERSEDED
+  status         String       @default("SUBMITTED")
+  reviewNote     String?
+  reviewedById   String?
+  reviewedByName String?
+  reviewedAt     DateTime?
+  infoRequestedAt DateTime?
+  correctionsDueAt DateTime?
+  expiresAt      DateTime?
+  supersededById String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  accessLogs     DocumentAccessLog[]
+
+  @@index([ownerUserId, status])
+  @@index([orgId, status])
+  @@index([applicationId])
+  @@index([status, createdAt])
+}
+
+model DocumentAccessLog {
+  id         String                @id @default(cuid())
+  documentId String
+  document   VerificationDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  viewerId   String
+  viewerName String
+  action     String  // VIEWED | DOWNLOADED | STATUS_CHANGE
+  createdAt  DateTime @default(now())
+
+  @@index([documentId, createdAt])
+}
+
+// ───────────── Consumer parts ordering (Customer Platform) ─────────────
+// Customers order products directly from verified suppliers. Deliberately
+// separate from the B2B PurchaseOrder system: simpler lifecycle, buyer is a
+// user (not an org), payment follows the same honest invoice rules.
+
+model CustomerOrder {
+  id               String   @id @default(cuid())
+  refCode          String   @unique
+  buyerUserId      String
+  buyer            User     @relation("CustomerOrderBuyer", fields: [buyerUserId], references: [id], onDelete: Cascade)
+  supplierOrgId    String
+  supplier         Org      @relation("CustomerOrderSupplier", fields: [supplierOrgId], references: [id], onDelete: Cascade)
+  // SUBMITTED | ACCEPTED | REJECTED | CONFIRMED | DISPATCHED | DELIVERED | COMPLETED | CANCELLED | DISPUTED
+  status           String   @default("SUBMITTED")
+  county           String
+  address          String
+  phone            String
+  notes            String?
+  deliveryMethod   String   @default("DIRECT") // DIRECT | COLLECTION
+  deliveryFeeMinor Int      @default(0)
+  totalMinor       Int      @default(0)
+  currency         String   @default("KES")
+  paymentStatus    String   @default("UNPAID") // UNPAID | PROCESSING | PAID | REFUNDED
+  invoiceId        String?
+  invoice          Invoice? @relation("CustomerOrderInvoice", fields: [invoiceId], references: [id])
+  otpHash          String?
+  otpHint          String?
+  otpExpiresAt     DateTime? // absolute TTL for the collection code (issued at dispatch)
+  courierName      String?
+  fulfillmentBranchId String?
+  rejectedReason   String?
+  deliveredAt      DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  items  CustomerOrderItem[]
+  events CustomerOrderEvent[]
+  disputes Dispute[] @relation("CustomerOrderDisputes")
+
+  @@index([buyerUserId, status])
+  @@index([supplierOrgId, status])
+}
+
+model CustomerOrderItem {
+  id             String        @id @default(cuid())
+  orderId        String
+  order          CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product       @relation("CustomerOrderItems", fields: [productId], references: [id])
+  qty            Int
+  unitPriceMinor Int
+  lineTotalMinor Int
+
+  @@index([orderId])
+}
+
+model CustomerOrderEvent {
+  id        String        @id @default(cuid())
+  orderId   String
+  order     CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  type      String // CREATED | ACCEPTED | REJECTED | CONFIRMED | DISPATCHED | DELIVERED | COMPLETED | CANCELLED | NOTE | PAYMENT
+  actorSide String // CUSTOMER | SUPPLIER | SYSTEM
+  actorId   String?
+  actorName String
+  note      String?
+  createdAt DateTime      @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+// ───────────────────── Uploads ─────────────────────
+
+// Metadata for every file accepted by POST /api/upload. The file bytes live on
+// disk (data/uploads[/media]); this record carries ownership, purpose and
+// visibility so uploads are auditable, user-listable and cleanable.
+model UploadRecord {
+  id          String   @id @default(cuid())
+  ownerUserId String
+  owner       User     @relation("UploadOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  fileName    String   @unique // server-generated <userId>.<16hex>.<ext> — matches both serving routes
+  url         String   // /api/media/<name> (PUBLIC) or /api/files/<name> (PRIVATE)
+  kind        String   // IMAGE | DOCUMENT | EVIDENCE
+  visibility  String   // PUBLIC | PRIVATE
+  // Access class. PUBLIC  → /api/media, unauthenticated by design (listing photos etc).
+  // PRIVATE_DOC           → /api/files, owner-or-staff.
+  // EVIDENCE              → /api/files, owner-or-staff-or-entity-participant (chat,
+  //                         protection incidents, POD photos, custody photos, disputes),
+  //                         access expires (expiresAt), every non-owner view audit-logged.
+  accessKind  String   @default("PUBLIC") // PUBLIC | PRIVATE_DOC | EVIDENCE
+  scanStatus  String   @default("UNSCANNED") // UNSCANNED | CLEAN | INFECTED | SCANNER_UNAVAILABLE | APPROVED_MANUAL
+  scannedAt   DateTime?
+  // Documents (PDF — active content) upload fail-closed: quarantined=true until a
+  // malware scan reports clean or a staff member approves after review (audited).
+  // Legacy rows (pre-quarantine) are false and keep serving.
+  quarantined Boolean  @default(false)
+  // Absolute access expiry for EVIDENCE files — serving refuses non-staff after it.
+  expiresAt   DateTime?
+  mimeType    String   // verified actual (magic-byte) type, never the client-declared one
+  sizeBytes   Int
+  purpose     String?  // optional free text from the uploading flow (truncated)
+  createdAt   DateTime @default(now())
+  accessLogs  FileAccessLog[]
+
+  @@index([ownerUserId, createdAt])
+  @@index([visibility, createdAt])
+  @@index([accessKind, expiresAt])
+  @@index([scanStatus, quarantined])
+}
+
+// Audit trail of every view of a PRIVATE_DOC / EVIDENCE file by someone other
+// than its owner (and denials). Data-protection evidence: who saw what, when.
+model FileAccessLog {
+  id           String       @id @default(cuid())
+  uploadRecord UploadRecord @relation(fields: [uploadRecordId], references: [id], onDelete: Cascade)
+  uploadRecordId String
+  fileName     String
+  viewerId     String
+  viewer       User         @relation("FileAccessViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+  viewerName   String
+  verdict      String       // ALLOWED | DENIED
+  reason       String?      // e.g. STAFF_REVIEW | EVIDENCE_PARTICIPANT | NOT_AUTHORISED | EXPIRED
+  createdAt    DateTime     @default(now())
+
+  @@index([uploadRecordId, createdAt])
+  @@index([viewerId, createdAt])
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CARMAZE SPOTLIGHT — premium homepage advertising platform.
+//
+// Distinct from the listing-promotion `Campaign` model above: Spotlight is a
+// server-authoritative homepage hero rotation. Each approved advertiser
+// receives fixed rotation windows (default 30 minutes, admin-configurable);
+// every visitor sees the same campaign for the same window because windows
+// are materialised as SpotlightSlot rows in the database — never derived
+// from browser timers. Display requires ALL of: admin approval (status
+// APPROVED), a real payment grant or an audited admin grant (compGranted),
+// and remaining slots. Unpaid campaigns are never displayed.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// Configurable advertising packages (prices live in the DB, never hardcoded).
+model SpotlightPackage {
+  code        String   @id
+  name        String
+  slots       Int      // number of rotation windows granted on payment
+  priceMinor  Int
+  currency    String   @default("KES")
+  description String?
+  active      Boolean  @default(true)
+  sortRank    Int      @default(0)
+  createdAt   DateTime @default(now())
+}
+
+// One advertiser campaign: creative + review state + slot accounting.
+model SpotlightCampaign {
+  id                String    @id @default(cuid())
+  refCode           String    @unique
+  orgId             String
+  org               Org       @relation(fields: [orgId], references: [id])
+  title             String
+  message           String
+  ctaLabel          String
+  destinationUrl    String    // validated internal hash-route owned by the org
+  mediaKind         String    // VIDEO | IMAGE
+  mediaUrl          String    // /api/spotlight/media/<name> (scan-gated)
+  posterUrl         String?   // required for VIDEO (reduced-motion / fallback)
+  durationMs        Int?      // server-verified for MP4 at upload time
+  status            String    @default("DRAFT") // DRAFT|PENDING_REVIEW|APPROVED|REJECTED|PAUSED|CANCELLED|ENDED
+  statusReason      String?   // review note / rejection reason / pause note
+  reviewedById      String?
+  reviewedByName    String?
+  reviewedAt        DateTime?
+  submittedAt       DateTime?
+  priority          Int       @default(0) // higher = wins ties in rotation ordering
+  packageCode       String?
+  slotsTotal        Int       @default(0)
+  slotsUsed         Int       @default(0)
+  slotsRemaining    Int       @default(0)
+  paymentStatus     String    @default("UNPAID") // UNPAID|PENDING|PAID (roll-up of linked invoices)
+  invoiceId         String?   // latest linked invoice
+  compGranted       Boolean   @default(false) // slots manually granted by admins (audited)
+  scheduledStartsAt DateTime? // admin-set earliest time the campaign may enter rotation
+  lastShownAt       DateTime?
+  impressions       Int       @default(0)
+  clicks            Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  slots             SpotlightSlot[]
+
+  @@index([orgId])
+  @@index([status])
+  @@index([status, slotsRemaining])
+}
+
+// Materialised rotation windows — the rotation history / audit of exposure.
+// A slot is IMMUTABLE once created except being closed early as SKIPPED when
+// its campaign becomes ineligible (paused/cancelled) mid-window.
+model SpotlightSlot {
+  id         String            @id @default(cuid())
+  campaignId String
+  campaign   SpotlightCampaign @relation(fields: [campaignId], references: [id])
+  orgId      String
+  startsAt   DateTime
+  endsAt     DateTime
+  status     String            @default("ACTIVE") // ACTIVE|COMPLETED|SKIPPED
+  createdAt  DateTime          @default(now())
+
+  @@index([startsAt, endsAt])
+  @@index([campaignId])
+  @@index([orgId])
+}
+
+// Singleton scheduling configuration (row id is always "singleton").
+model SpotlightSettings {
+  id              String   @id @default("singleton")
+  slotMinutes     Int      @default(30)
+  rotationEnabled Boolean  @default(true)
+  updatedAt       DateTime @updatedAt
+}

@@ -1,5 +1,12 @@
 # CARMAZE
 
+## Docker deployment
+
+Production and development Docker instructions are in [docs/DOCKER_DEPLOYMENT.md](docs/DOCKER_DEPLOYMENT.md).
+The production stack provides CARMAZE, PostgreSQL, ClamAV, a scheduled-job worker and Caddy.
+Redis is not included: no Redis-backed cache, distributed rate limiter or durable job queue currently exists in this repository.
+Docker/PostgreSQL support is not an automatic SQLite data import; existing SQLite data requires an approved, tested and reviewed migration.
+
 **FIND. CONNECT. DRIVE.**
 
 CARMAZE is a premium automotive technology platform connecting vehicle buyers, sellers, dealerships, garages, parts suppliers and automotive service providers in one connected ecosystem — marketplace, business operating systems, advertising and ownership tools under a single brand.
