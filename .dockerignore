@@ -15,3 +15,6 @@ prisma/*.db
 prisma/*.db-journal
 verification
 docs
+
+# The Next.js image does not run the separate Python service.
+/backend/
