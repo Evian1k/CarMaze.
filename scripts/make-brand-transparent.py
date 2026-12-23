@@ -14,12 +14,13 @@ Outputs (RGBA, transparent outside the emblem):
   public/brand/carmaze-logo-96.png
   public/brand/carmaze-logo-64.png
 """
-from PIL import Image, ImageDraw, ImageFilter
-import os
+from pathlib import Path
 
-BRAND = "/home/z/my-project/public/brand"
-SRC = os.path.join(BRAND, "carmaze-logo-source.png")   # 1254px master (opaque)
-OUT_MASTER = os.path.join(BRAND, "carmaze-logo.png")
+from PIL import Image, ImageDraw, ImageFilter
+
+BRAND = Path(__file__).resolve().parent.parent / "public" / "brand"
+SRC = BRAND / "carmaze-logo-source.png"   # 1254px master (opaque)
+OUT_MASTER = BRAND / "carmaze-logo.png"
 
 SIZES = [512, 256, 128, 96, 64]
 
@@ -68,7 +69,7 @@ def main():
 
     for s in SIZES:
         im = rgba.resize((s, s), Image.LANCZOS)
-        p = os.path.join(BRAND, f"carmaze-logo-{s}.png")
+        p = BRAND / f"carmaze-logo-{s}.png"
         im.save(p, optimize=True)
         print(f"wrote {p}")
 
