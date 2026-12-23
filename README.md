@@ -2,6 +2,8 @@
 
 **New to the codebase?** [Trace a screen to its API](docs/03-project-structure.md#trace-a-request) · [Run local checks](docs/17-developer-guide.md#local-development) · [Browse the database models](prisma/schema.prisma)
 
+**FastAPI pilot** — [Run the read-only Python API alongside Next.js](backend/README.md). The existing frontend still uses Next.js routes.
+
 ## Docker deployment
 
 Production and development Docker instructions are in [docs/DOCKER_DEPLOYMENT.md](docs/DOCKER_DEPLOYMENT.md).
@@ -141,6 +143,7 @@ Only technologies present in this repository are listed.
 ## 5. Repository structure
 
 ```
+├── backend/                 # Local FastAPI pilot (Python)
 ├── src/
 │   ├── frontend/            # React views, components, hooks, stores and browser helpers
 │   ├── backend/             # Authentication, database access, payments and jobs

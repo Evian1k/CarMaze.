@@ -1,0 +1,31 @@
+name: FastAPI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fastapi:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: backend/.python-version
+      - name: Install locked dependencies
+        run: |
+          python -m pip install uv==0.13.10
+          uv sync --locked
+      - name: Check formatting and lint
+        run: |
+          uv run --locked ruff format --check app tests
+          uv run --locked ruff check app tests
+      - name: Test API and read-only database access
+        run: uv run --locked pytest -q
