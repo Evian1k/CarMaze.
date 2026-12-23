@@ -248,7 +248,7 @@ async function main() {
 
   // ── 12. Roles revoked take effect immediately (roles re-read per request) ──
   section('Revoked staff permissions take effect immediately')
-  const { PrismaClient } = await import('/home/z/my-project/node_modules/@prisma/client') as typeof import('@prisma/client')
+  const { PrismaClient } = await import('@prisma/client')
   const db = new PrismaClient()
   const staffUser = await db.user.findUnique({ where: { email: 'staff@carmaze.co.ke' } })
   if (!staffUser) throw new Error('staff@carmaze.co.ke missing after reset')
