@@ -45,6 +45,9 @@ jobs:
       - name: TypeScript
         run: bunx tsc --noEmit
 
+      - name: Health endpoint regression tests
+        run: bun test verification/health.test.ts
+
       - name: Fresh database (versioned migrations — the production procedure)
         run: |
           rm -f /tmp/carmaze-ci.db
