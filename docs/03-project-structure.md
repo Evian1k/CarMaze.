@@ -25,7 +25,26 @@ src/
 └── instrumentation.ts  Server startup hook
 ```
 
-For an HTTP request, match the URL to a file under `src/app/api`. For example, `/api/health` runs [the health handler](../src/app/api/health/route.ts), which uses [the backend database client](../src/backend/db.ts). The file path determines the public URL. The frontend and backend ship together in the Next.js application.
+## Trace a request
+
+Start with the URL in the browser. The [view registry](../src/app/page.tsx) maps the part after `#/` to a React screen. Find its `apiGet` or `apiSend` call, then open the matching HTTP method in the server handler.
+
+| Browser location | Frontend screen | Server handler |
+|---|---|---|
+| `#/cars` | [Marketplace](../src/frontend/views/marketplace/index.tsx) | [GET /api/vehicles](../src/app/api/vehicles/route.ts) |
+| `#/signin` | [Sign in](../src/frontend/views/auth/index.tsx) | [POST /api/auth/login](../src/app/api/auth/login/route.ts) |
+| `#/garages` | [Garage directory](../src/frontend/views/garages/index.tsx) | [GET /api/garages](../src/app/api/garages/route.ts) |
+| `#/garage-dashboard` | [Garage dashboard](../src/frontend/views/garage-dashboard/index.tsx) | [GET and PATCH /api/bookings](../src/app/api/bookings/route.ts) |
+
+For a booking that appears on the dashboard but cannot be started, open the bookings handler and search for `INVALID_STATE`. The `GET` handler determines which bookings appear. The `PATCH` handler checks whether the requested state change is allowed. Follow `db.booking` to the `Booking` model in the [Prisma schema](../prisma/schema.prisma).
+
+For a smaller example, compare the [health handler](../src/app/api/health/route.ts) with its [regression tests](../verification/health.test.ts).
+
+### Navigate in VS Code
+
+- Press **⌘P** on macOS or **Ctrl+P** on Windows and Linux. Type `bookings/route.ts` to find the handler directly.
+- Press **⌘⇧O** or **Ctrl+Shift+O** inside a file to jump to a symbol such as `PATCH`.
+- Expand `package.json`, `tailwind.config.ts`, `Dockerfile` or `Caddyfile` in Explorer to see related configuration files. They still live at the repository root. The [workspace settings](../.vscode/settings.json) control this grouping.
 
 ## 3.1 API routes by module (`src/app/api/`)
 
