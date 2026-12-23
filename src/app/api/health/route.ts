@@ -7,19 +7,19 @@ import { detectScanner } from '@/lib/malware-scan'
 
 /** Health check: real DB connectivity + honest integration status. */
 export const GET = route(async () => {
-  let dbStatus = 'connected'
+  let connected = true
   try {
     await db.$queryRaw`SELECT 1`
   } catch {
-    dbStatus = 'error'
+    connected = false
   }
   const scanner = await detectScanner()
   return ok({
-    status: dbStatus === 'connected' ? 'ok' : 'degraded',
+    status: connected ? 'ok' : 'degraded',
     service: 'carmaze',
     time: new Date().toISOString(),
     checks: {
-      database: dbStatus,
+      database: connected ? 'connected' : 'error',
       mpesa: mpesaConfigured() ? 'configured' : 'not_configured',
       mpesa_b2c: mpesaB2cConfigured() ? 'configured' : 'not_configured',
       email: emailProviderConfigured() ? 'configured' : 'not_configured',
@@ -27,5 +27,5 @@ export const GET = route(async () => {
       malware_scanner: scanner ? `configured (${scanner.cmd})` : 'not_configured',
       ai: 'managed_sdk',
     },
-  })
+  }, { status: connected ? 200 : 503 })
 })
