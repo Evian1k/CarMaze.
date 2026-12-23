@@ -49,6 +49,14 @@ jobs:
         run: |
           rm -f /tmp/carmaze-ci.db
           bunx prisma migrate deploy
+
+      - name: Check SQLite migrations against the Prisma schema
+        run: |
+          bunx prisma migrate diff --from-url "$DATABASE_URL" \
+            --to-schema-datamodel prisma/schema.prisma --exit-code
+
+      - name: Seed demo data for the security suite
+        run: |
           bunx prisma db seed 2>/dev/null || bun run db:seed
 
       - name: Boot dev server for the live security suite
