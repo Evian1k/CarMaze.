@@ -6,7 +6,7 @@
  * when this fires. Stale-chunk crashes auto-reload exactly once. */
 
 import { useEffect } from 'react'
-import { sessionGet, sessionSet } from '@/lib/safe-storage'
+import { sessionGet, sessionSet } from '@/frontend/lib/safe-storage'
 
 const CHUNK_ERROR = /ChunkLoadError|Loading chunk [\d]+ failed|dynamically imported module/i
 

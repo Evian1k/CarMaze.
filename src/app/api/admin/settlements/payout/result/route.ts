@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { db } from '@/lib/db'
-import { auditTx } from '@/lib/audit'
-import { verifyWebhookSignature, webhookRejected } from '@/lib/webhook-auth'
-import { parseB2cResult } from '@/lib/mpesa'
+import { db } from '@/backend/db'
+import { auditTx } from '@/backend/audit'
+import { verifyWebhookSignature, webhookRejected } from '@/backend/webhook-auth'
+import { parseB2cResult } from '@/backend/mpesa'
 
 export const dynamic = 'force-dynamic'
 

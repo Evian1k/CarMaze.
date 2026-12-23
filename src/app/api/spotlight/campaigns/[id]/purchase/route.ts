@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, requireUser, ApiError, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
-import { refCode } from '@/lib/ids'
-import { requireSpotlightOrg } from '@/lib/spotlight'
+import { db } from '@/backend/db'
+import { route, requireUser, ApiError, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
+import { refCode } from '@/backend/ids'
+import { requireSpotlightOrg } from '@/backend/spotlight'
 
 /**
  * POST /api/spotlight/campaigns/[id]/purchase — attach an advertising package

@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server'
-import { route, ok, fail, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
-import { contextSessionUser } from '@/lib/request-context'
+import { route, ok, fail, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
+import { contextSessionUser } from '@/backend/request-context'
 
 /**
  * POST /api/security/access-denied: record repeated frontend route-probe

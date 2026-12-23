@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, fail } from '@/lib/api'
-import { requireUser } from '@/lib/api'
-import { hasRole, STAFF_ROLES } from '@/lib/auth'
-import { assertNotDemoStaffRead } from '@/lib/demo'
+import { db } from '@/backend/db'
+import { route, ok, fail } from '@/backend/api'
+import { requireUser } from '@/backend/api'
+import { hasRole, STAFF_ROLES } from '@/backend/auth'
+import { assertNotDemoStaffRead } from '@/backend/demo'
 
 /**
  * GET /api/billing/invoices: scoped, never leaky:

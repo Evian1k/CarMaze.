@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, ApiError, parseBody, requireRole } from '@/lib/api'
-import { demoStaffMutationGuard } from '@/lib/demo'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, ApiError, parseBody, requireRole } from '@/backend/api'
+import { demoStaffMutationGuard } from '@/backend/demo'
+import { audit } from '@/backend/audit'
 
 /**
  * GET /api/admin/campaigns: all campaigns with org, vehicle, package and

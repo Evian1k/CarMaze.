@@ -1,5 +1,7 @@
 # CARMAZE
 
+**New to the codebase?** [Trace a screen to its API](docs/03-project-structure.md#trace-a-request) · [Run local checks](docs/17-developer-guide.md#local-development) · [Browse the database models](prisma/schema.prisma)
+
 ## Docker deployment
 
 Production and development Docker instructions are in [docs/DOCKER_DEPLOYMENT.md](docs/DOCKER_DEPLOYMENT.md).
@@ -140,12 +142,13 @@ Only technologies present in this repository are listed.
 
 ```
 ├── src/
-│   ├── app/                 # Next.js App Router: page shell + ~150 API routes
-│   ├── views/               # Product views (hash-routed): marketplace, dashboards, portals
-│   ├── components/          # UI components (ui/, layout/, spotlight/, storefront/, …)
-│   ├── lib/                 # Server libraries: auth, db, entitlements, spotlight, mpesa, …
-│   ├── hooks/               # React hooks (hash routing, toasts, mobile detection)
-│   └── stores/              # Zustand stores (auth session, cart)
+│   ├── frontend/            # React views, components, hooks, stores and browser helpers
+│   ├── backend/             # Authentication, database access, payments and jobs
+│   ├── shared/              # Formatting and partner definitions used on both sides
+│   ├── app/                 # Next.js entry points
+│   │   ├── page.tsx         # Frontend view registry
+│   │   └── api/             # Backend HTTP handlers and endpoint-specific logic
+│   └── instrumentation.ts   # Starts scheduled jobs on the server
 ├── prisma/
 │   ├── schema.prisma        # 107-model data model
 │   ├── migrations/          # Versioned SQL migrations
@@ -155,6 +158,18 @@ Only technologies present in this repository are listed.
 ├── docs/                    # Product, operations and audit documentation
 └── public/                  # Brand assets, icons, intro video, manifest
 ```
+
+### Where the backend starts
+
+Next.js runs both sides in one application. Follow a garage booking request through these files.
+
+1. The [garage dashboard](src/frontend/views/garage-dashboard/index.tsx) calls `GET /api/bookings` to list bookings and `PATCH /api/bookings` to update one.
+2. The [bookings handler](src/app/api/bookings/route.ts) is the server entry point. It validates requests and enforces permissions.
+3. The handler uses [authentication](src/backend/auth.ts) and the [Prisma client](src/backend/db.ts) to work with the [database models](prisma/schema.prisma).
+
+Keep browser code in `src/frontend`. Call the API over HTTP. Keep database access, credentials and authorization in server code. Put only browser-safe code used on both sides in `src/shared`.
+
+See the [feature directory](docs/03-project-structure.md) for more examples.
 
 ---
 

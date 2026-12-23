@@ -1,0 +1,17 @@
+{
+  "files.exclude": {
+    "**/.next": true,
+    "**/node_modules": true,
+    "**/next-env.d.ts": true,
+    "**/*.tsbuildinfo": true,
+    "**/coverage": true
+  },
+  "explorer.fileNesting.enabled": true,
+  "explorer.fileNesting.expand": false,
+  "explorer.fileNesting.patterns": {
+    "package.json": "bun.lock, tsconfig.json, eslint.config.mjs, next.config.ts",
+    "tailwind.config.ts": "postcss.config.mjs, components.json",
+    "Dockerfile": ".dockerignore, docker-entrypoint.sh, compose.yaml, compose.dev.yaml",
+    "Caddyfile": "Caddy.production.Caddyfile"
+  }
+}

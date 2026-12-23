@@ -15,14 +15,14 @@
 import { useEffect, useState, Suspense, useSyncExternalStore } from 'react'
 import dynamic from 'next/dynamic'
 import { motion } from 'framer-motion'
-import { useHashRoute } from '@/hooks/use-hash-route'
-import { useAuth, useAuthInit } from '@/stores/auth'
-import { checkViewAccess } from '@/lib/view-guard'
-import { localGet, localRemove } from '@/lib/safe-storage'
-import { AppShell } from '@/components/layout/app-shell'
-import { Intro, INTRO_SEEN_KEY, REPLAY_INTRO_EVENT } from '@/components/layout/intro'
-import { BootScreen } from '@/components/layout/boot-screen'
-import { AppErrorBoundary } from '@/components/layout/error-boundary'
+import { useHashRoute } from '@/frontend/hooks/use-hash-route'
+import { useAuth, useAuthInit } from '@/frontend/stores/auth'
+import { checkViewAccess } from '@/frontend/lib/view-guard'
+import { localGet, localRemove } from '@/frontend/lib/safe-storage'
+import { AppShell } from '@/frontend/components/layout/app-shell'
+import { Intro, INTRO_SEEN_KEY, REPLAY_INTRO_EVENT } from '@/frontend/components/layout/intro'
+import { BootScreen } from '@/frontend/components/layout/boot-screen'
+import { AppErrorBoundary } from '@/frontend/components/layout/error-boundary'
 
 const loading = () => (
   <div className="flex min-h-[50vh] items-center justify-center" aria-busy="true">
@@ -36,34 +36,34 @@ const loading = () => (
 const ssr = false
 
 const VIEWS: Record<string, React.ComponentType> = {
-  '': dynamic(() => import('@/views/home'), { ssr, loading }),
-  cars: dynamic(() => import('@/views/marketplace'), { ssr, loading }),
-  'vehicle-detail': dynamic(() => import('@/views/vehicle-detail'), { ssr, loading }),
-  sell: dynamic(() => import('@/views/sell'), { ssr, loading }),
-  'my-listings': dynamic(() => import('@/views/seller-dashboard'), { ssr, loading }),
-  showrooms: dynamic(() => import('@/views/showrooms'), { ssr, loading }),
-  dealer: dynamic(() => import('@/views/dealer'), { ssr, loading }),
-  customizer: dynamic(() => import('@/views/customizer'), { ssr, loading }),
-  garages: dynamic(() => import('@/views/garages'), { ssr, loading }),
-  'garage-dashboard': dynamic(() => import('@/views/garage-dashboard'), { ssr, loading }),
-  supplier: dynamic(() => import('@/views/supplier'), { ssr, loading }),
-  supply: dynamic(() => import('@/views/supply'), { ssr, loading }),
-  procurement: dynamic(() => import('@/views/procurement'), { ssr, loading }),
-  logistics: dynamic(() => import('@/views/logistics'), { ssr, loading }),
-  memberships: dynamic(() => import('@/views/memberships'), { ssr, loading }),
-  roadside: dynamic(() => import('@/views/roadside'), { ssr, loading }),
-  partners: dynamic(() => import('@/views/partners'), { ssr, loading }),
-  platforms: dynamic(() => import('@/views/platforms'), { ssr, loading }),
-  'my-garage': dynamic(() => import('@/views/my-garage'), { ssr, loading }),
-  community: dynamic(() => import('@/views/community'), { ssr, loading }),
-  account: dynamic(() => import('@/views/account'), { ssr, loading }),
-  signin: dynamic(() => import('@/views/auth'), { ssr, loading }),
-  admin: dynamic(() => import('@/views/admin'), { ssr, loading }),
-  info: dynamic(() => import('@/views/static'), { ssr, loading }),
+  '': dynamic(() => import('@/frontend/views/home'), { ssr, loading }),
+  cars: dynamic(() => import('@/frontend/views/marketplace'), { ssr, loading }),
+  'vehicle-detail': dynamic(() => import('@/frontend/views/vehicle-detail'), { ssr, loading }),
+  sell: dynamic(() => import('@/frontend/views/sell'), { ssr, loading }),
+  'my-listings': dynamic(() => import('@/frontend/views/seller-dashboard'), { ssr, loading }),
+  showrooms: dynamic(() => import('@/frontend/views/showrooms'), { ssr, loading }),
+  dealer: dynamic(() => import('@/frontend/views/dealer'), { ssr, loading }),
+  customizer: dynamic(() => import('@/frontend/views/customizer'), { ssr, loading }),
+  garages: dynamic(() => import('@/frontend/views/garages'), { ssr, loading }),
+  'garage-dashboard': dynamic(() => import('@/frontend/views/garage-dashboard'), { ssr, loading }),
+  supplier: dynamic(() => import('@/frontend/views/supplier'), { ssr, loading }),
+  supply: dynamic(() => import('@/frontend/views/supply'), { ssr, loading }),
+  procurement: dynamic(() => import('@/frontend/views/procurement'), { ssr, loading }),
+  logistics: dynamic(() => import('@/frontend/views/logistics'), { ssr, loading }),
+  memberships: dynamic(() => import('@/frontend/views/memberships'), { ssr, loading }),
+  roadside: dynamic(() => import('@/frontend/views/roadside'), { ssr, loading }),
+  partners: dynamic(() => import('@/frontend/views/partners'), { ssr, loading }),
+  platforms: dynamic(() => import('@/frontend/views/platforms'), { ssr, loading }),
+  'my-garage': dynamic(() => import('@/frontend/views/my-garage'), { ssr, loading }),
+  community: dynamic(() => import('@/frontend/views/community'), { ssr, loading }),
+  account: dynamic(() => import('@/frontend/views/account'), { ssr, loading }),
+  signin: dynamic(() => import('@/frontend/views/auth'), { ssr, loading }),
+  admin: dynamic(() => import('@/frontend/views/admin'), { ssr, loading }),
+  info: dynamic(() => import('@/frontend/views/static'), { ssr, loading }),
 }
 
-const NOT_FOUND = dynamic(() => import('@/views/not-found'), { ssr, loading })
-const ACCESS_DENIED = dynamic(() => import('@/views/access-denied'), { ssr, loading })
+const NOT_FOUND = dynamic(() => import('@/frontend/views/not-found'), { ssr, loading })
+const ACCESS_DENIED = dynamic(() => import('@/frontend/views/access-denied'), { ssr, loading })
 
 const emptySubscribe = () => () => {}
 

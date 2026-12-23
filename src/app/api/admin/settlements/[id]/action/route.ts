@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { randomBytes } from 'crypto'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, requireRole, ApiError } from '@/lib/api'
-import { demoStaffMutationGuard } from '@/lib/demo'
-import { audit, auditTx } from '@/lib/audit'
-import { b2cPayout, mpesaB2cConfigured, mpesaB2cMissingVars } from '@/lib/mpesa'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, requireRole, ApiError } from '@/backend/api'
+import { demoStaffMutationGuard } from '@/backend/demo'
+import { audit, auditTx } from '@/backend/audit'
+import { b2cPayout, mpesaB2cConfigured, mpesaB2cMissingVars } from '@/backend/mpesa'
 
 type Ctx = { params: Promise<{ id: string }> }
 

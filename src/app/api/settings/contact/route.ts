@@ -1,5 +1,5 @@
-import { db } from '@/lib/db'
-import { route, ok } from '@/lib/api'
+import { db } from '@/backend/db'
+import { route, ok } from '@/backend/api'
 
 export const GET = route(async () => {
   const row = await db.systemSetting.findUnique({ where: { key: 'contact' } })

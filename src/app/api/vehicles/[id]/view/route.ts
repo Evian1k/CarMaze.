@@ -1,8 +1,8 @@
 import { createHash } from 'crypto'
 import { NextRequest } from 'next/server'
 import { Prisma } from '@prisma/client'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, getIp } from '@/lib/api'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, getIp } from '@/backend/api'
 
 type Ctx = { params: Promise<{ id: string }> }
 

@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { hashPassword, createSession } from '@/lib/auth'
-import { route, ok, fail, parseBody, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
-import { notify } from '@/lib/notify'
+import { db } from '@/backend/db'
+import { hashPassword, createSession } from '@/backend/auth'
+import { route, ok, fail, parseBody, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
+import { notify } from '@/backend/notify'
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, 'Please enter your full name').max(80),

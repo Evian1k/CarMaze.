@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, requireRole } from '@/lib/api'
-import { audit } from '@/lib/audit'
-import { rateLimit } from '@/lib/rate-limit'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, requireRole } from '@/backend/api'
+import { audit } from '@/backend/audit'
+import { rateLimit } from '@/backend/rate-limit'
 
 /** Reset lock: only one demo-data reset may run at a time. */
 let resetInFlight: { running: boolean; startedAt: number } = { running: false, startedAt: 0 }

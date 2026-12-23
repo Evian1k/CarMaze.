@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, requireUser, requireRole, getIp } from '@/lib/api'
-import { hasRole, STAFF_ROLES } from '@/lib/auth'
-import { rateLimit } from '@/lib/rate-limit'
-import { demoStaffMutationGuard } from '@/lib/demo'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, requireUser, requireRole, getIp } from '@/backend/api'
+import { hasRole, STAFF_ROLES } from '@/backend/auth'
+import { rateLimit } from '@/backend/rate-limit'
+import { demoStaffMutationGuard } from '@/backend/demo'
 
 const createSchema = z.object({
   targetType: z.enum(['LISTING', 'POST', 'COMMENT', 'USER']),

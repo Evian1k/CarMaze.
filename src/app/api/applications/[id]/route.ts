@@ -1,12 +1,12 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, requireUser, ApiError } from '@/lib/api'
-import { hasRole, STAFF_ROLES } from '@/lib/auth'
-import { demoStaffMutationGuard, assertNotDemoStaffRead } from '@/lib/demo'
-import { refCode } from '@/lib/ids'
-import { notify, notifyMany } from '@/lib/notify'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, requireUser, ApiError } from '@/backend/api'
+import { hasRole, STAFF_ROLES } from '@/backend/auth'
+import { demoStaffMutationGuard, assertNotDemoStaffRead } from '@/backend/demo'
+import { refCode } from '@/backend/ids'
+import { notify, notifyMany } from '@/backend/notify'
+import { audit } from '@/backend/audit'
 
 type Ctx = { params: Promise<{ id: string }> }
 

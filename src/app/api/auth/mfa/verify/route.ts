@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { createSession } from '@/lib/auth'
-import { route, ok, fail, parseBody, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
-import { verifyMfaChallenge, verifyTotp } from '@/lib/totp'
+import { db } from '@/backend/db'
+import { createSession } from '@/backend/auth'
+import { route, ok, fail, parseBody, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
+import { verifyMfaChallenge, verifyTotp } from '@/backend/totp'
 
 const schema = z.object({
   mfaToken: z.string().min(1),

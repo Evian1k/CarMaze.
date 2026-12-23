@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import type { Prisma } from '@prisma/client'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, getIp } from '@/lib/api'
-import { getSessionUser } from '@/lib/auth'
-import { rateLimit } from '@/lib/rate-limit'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, getIp } from '@/backend/api'
+import { getSessionUser } from '@/backend/auth'
+import { rateLimit } from '@/backend/rate-limit'
 
 export const dynamic = 'force-dynamic'
 

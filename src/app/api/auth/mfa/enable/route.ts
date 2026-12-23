@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { requireUser } from '@/lib/api'
-import { route, ok, fail, parseBody } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
-import { verifyTotp } from '@/lib/totp'
+import { db } from '@/backend/db'
+import { requireUser } from '@/backend/api'
+import { route, ok, fail, parseBody } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
+import { verifyTotp } from '@/backend/totp'
 
 const schema = z.object({
   code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code from your authenticator app'),

@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, requireUser, parseBody } from '@/lib/api'
-import { hasRole } from '@/lib/auth'
-import { notify, notifyMany } from '@/lib/notify'
-import { audit as writeAudit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, requireUser, parseBody } from '@/backend/api'
+import { hasRole } from '@/backend/auth'
+import { notify, notifyMany } from '@/backend/notify'
+import { audit as writeAudit } from '@/backend/audit'
 
 // NOTE: audit is imported once below (see `recordAudit`) to keep call sites uniform.
 async function recordAudit(actorId: string, actorName: string, action: string, targetId: string, metadata: Record<string, unknown>) {

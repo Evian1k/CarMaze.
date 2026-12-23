@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
+import { db } from '@/backend/db'
+import { route, ok, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
 
 /** GET /api/billing/plans: PUBLIC. Active subscription plans + campaign packages. */
 export const GET = route(async (req: NextRequest) => {

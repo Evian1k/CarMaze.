@@ -1,13 +1,13 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, requireUser, getIp, ApiError } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { refCode } from '@/lib/ids'
-import { notify, notifyMany } from '@/lib/notify'
-import { audit } from '@/lib/audit'
-import { getSessionUser, hasRole, STAFF_ROLES } from '@/lib/auth'
-import { assertNotDemoStaffRead } from '@/lib/demo'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, requireUser, getIp, ApiError } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { refCode } from '@/backend/ids'
+import { notify, notifyMany } from '@/backend/notify'
+import { audit } from '@/backend/audit'
+import { getSessionUser, hasRole, STAFF_ROLES } from '@/backend/auth'
+import { assertNotDemoStaffRead } from '@/backend/demo'
 
 const submitSchema = z.object({
   type: z.enum(['DEALER', 'GARAGE', 'SELLER', 'LOGISTICS']),

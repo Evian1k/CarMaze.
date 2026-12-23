@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { requireUser } from '@/lib/api'
-import { createSession, verifyPassword } from '@/lib/auth'
-import { route, ok, fail, parseBody } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { requireUser } from '@/backend/api'
+import { createSession, verifyPassword } from '@/backend/auth'
+import { route, ok, fail, parseBody } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
 
 const schema = z.object({
   password: z.string().min(1, 'Enter your password to confirm'),

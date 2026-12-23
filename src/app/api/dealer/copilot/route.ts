@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, ApiError, requireUser } from '@/lib/api'
-import { money, dateLabel, timeAgo } from '@/lib/format'
+import { db } from '@/backend/db'
+import { route, ok, ApiError, requireUser } from '@/backend/api'
+import { money, dateLabel, timeAgo } from '@/shared/format'
 
 type Severity = 'urgent' | 'warning' | 'info'
 

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, parseBody, requireUser, fail } from '@/lib/api'
+import { db } from '@/backend/db'
+import { route, ok, parseBody, requireUser, fail } from '@/backend/api'
 
 const schema = z.object({
   phone: z.string().trim().regex(/^(\+?254|0)[17]\d{8}$/, 'Enter a valid Kenyan phone number').optional().or(z.literal('')),

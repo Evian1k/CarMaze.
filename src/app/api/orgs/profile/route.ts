@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, parseBody, requireUser } from '@/lib/api'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, parseBody, requireUser } from '@/backend/api'
+import { audit } from '@/backend/audit'
 
 const patchSchema = z.object({
   orgId: z.string().min(1, 'orgId is required'),

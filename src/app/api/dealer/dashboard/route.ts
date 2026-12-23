@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, ApiError, requireUser } from '@/lib/api'
-import { hasRole } from '@/lib/auth'
+import { db } from '@/backend/db'
+import { route, ok, ApiError, requireUser } from '@/backend/api'
+import { hasRole } from '@/backend/auth'
 
 const ACTIVE_LISTING_STATUSES = ['DRAFT', 'PENDING_REVIEW', 'PUBLISHED', 'RESERVED']
 

@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, ApiError, parseBody, requireRole } from '@/lib/api'
-import { demoStaffMutationGuard } from '@/lib/demo'
-import { STAFF_ROLES } from '@/lib/auth'
-import { notify } from '@/lib/notify'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, ApiError, parseBody, requireRole } from '@/backend/api'
+import { demoStaffMutationGuard } from '@/backend/demo'
+import { STAFF_ROLES } from '@/backend/auth'
+import { notify } from '@/backend/notify'
+import { audit } from '@/backend/audit'
 
 /**
  * PATCH /api/admin/staff/[id]: manage a company staff member. ADMIN/FOUNDER only.

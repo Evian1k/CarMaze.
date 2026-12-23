@@ -1,22 +1,22 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { isUploadUrl } from '@/lib/upload-url'
+import { isUploadUrl } from '@/backend/upload-url'
 import bcrypt from 'bcryptjs'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, requireUser, ApiError } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { refCode, shareId, sixDigitCode } from '@/lib/ids'
-import { sha256Hex, seal } from '@/lib/secret-box'
-import { audit } from '@/lib/audit'
-import { notify, notifyMany } from '@/lib/notify'
-import { getMembership } from '@/lib/orgs'
-import { demoStaffMutationGuard } from '@/lib/demo'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, requireUser, ApiError } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { refCode, shareId, sixDigitCode } from '@/backend/ids'
+import { sha256Hex, seal } from '@/backend/secret-box'
+import { audit } from '@/backend/audit'
+import { notify, notifyMany } from '@/backend/notify'
+import { getMembership } from '@/backend/orgs'
+import { demoStaffMutationGuard } from '@/backend/demo'
 import {
   requireOrgMember, roleCan, poEvent, deliveryEvent,
   releaseReservation, fulfillStock, computeCommission, getFees, jsonParse,
-} from '@/lib/supply'
-import { createSettlementForRelease, holdSettlementsForOrder } from '@/lib/settlements'
-import { auditTx } from '@/lib/audit'
+} from '@/backend/supply'
+import { createSettlementForRelease, holdSettlementsForOrder } from '@/backend/settlements'
+import { auditTx } from '@/backend/audit'
 
 export const dynamic = 'force-dynamic'
 
@@ -696,7 +696,7 @@ export const POST = route(async (req: NextRequest, ctx: Ctx) => {
       await holdSettlementsForOrder(id, `Dispute ${dispute.refCode}: ${body.reason}`)
       await poEvent(id, { type: 'NOTE', actorId: user.id, actorName: user.name, actorSide: side, note: `Dispute ${dispute.refCode} opened (${body.reason}). Amount frozen where supported.` })
       await audit({ actorId: user.id, actorName: user.name, action: 'DISPUTE_OPENED', targetType: 'DISPUTE', targetId: dispute.id, metadata: { order: order.refCode, reason: body.reason } })
-      const { staffUserIds } = await import('@/lib/orgs')
+      const { staffUserIds } = await import('@/backend/orgs')
       await notifyMany(await staffUserIds('ADMIN', 'FOUNDER', 'SUPPORT'), {
         type: 'DISPUTE_OPENED', title: `Dispute ${dispute.refCode}: ${order.refCode}`, body: `${body.reason}: ${body.details.slice(0, 120)}`, link: '/admin?tab=disputes',
       })

@@ -1,12 +1,12 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, requireRole, ApiError, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
-import { notify } from '@/lib/notify'
-import { STAFF_ROLES } from '@/lib/auth'
-import { demoStaffMutationGuard } from '@/lib/demo'
+import { db } from '@/backend/db'
+import { route, requireRole, ApiError, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
+import { notify } from '@/backend/notify'
+import { STAFF_ROLES } from '@/backend/auth'
+import { demoStaffMutationGuard } from '@/backend/demo'
 
 /**
  * PATCH /api/admin/spotlight/campaigns/[id] — Super-admin campaign actions:

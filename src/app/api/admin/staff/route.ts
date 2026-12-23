@@ -1,13 +1,13 @@
 import { NextRequest } from 'next/server'
 import { randomBytes } from 'crypto'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, parseBody, requireRole, getIp } from '@/lib/api'
-import { demoStaffMutationGuard, assertNotDemoStaffRead } from '@/lib/demo'
-import { STAFF_ROLES, hashPassword } from '@/lib/auth'
-import { rateLimit } from '@/lib/rate-limit'
-import { notify } from '@/lib/notify'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, parseBody, requireRole, getIp } from '@/backend/api'
+import { demoStaffMutationGuard, assertNotDemoStaffRead } from '@/backend/demo'
+import { STAFF_ROLES, hashPassword } from '@/backend/auth'
+import { rateLimit } from '@/backend/rate-limit'
+import { notify } from '@/backend/notify'
+import { audit } from '@/backend/audit'
 
 /**
  * Company staff management (Super Admin capability).

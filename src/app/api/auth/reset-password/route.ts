@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { createHash } from 'crypto'
-import { db } from '@/lib/db'
-import { hashPassword } from '@/lib/auth'
-import { route, ok, fail, parseBody, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { hashPassword } from '@/backend/auth'
+import { route, ok, fail, parseBody, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
 
 const schema = z.object({
   token: z.string().trim().min(16).max(128),

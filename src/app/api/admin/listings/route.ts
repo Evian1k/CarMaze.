@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, parseBody, requireRole, getIp } from '@/lib/api'
-import { demoStaffMutationGuard } from '@/lib/demo'
-import { rateLimit } from '@/lib/rate-limit'
-import { notify } from '@/lib/notify'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, parseBody, requireRole, getIp } from '@/backend/api'
+import { demoStaffMutationGuard } from '@/backend/demo'
+import { rateLimit } from '@/backend/rate-limit'
+import { notify } from '@/backend/notify'
+import { audit } from '@/backend/audit'
 
 const LISTING_STATUSES = ['ALL', 'DRAFT', 'PENDING_REVIEW', 'PUBLISHED', 'RESERVED', 'SOLD', 'REJECTED', 'SUSPENDED', 'EXPIRED']
 const PAGE_SIZE = 12

@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, requireRole } from '@/lib/api'
-import { getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { getSpotlightState, getSpotlightSettings } from '@/lib/spotlight'
-import { STAFF_ROLES } from '@/lib/auth'
+import { db } from '@/backend/db'
+import { route, requireRole } from '@/backend/api'
+import { getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { getSpotlightState, getSpotlightSettings } from '@/backend/spotlight'
+import { STAFF_ROLES } from '@/backend/auth'
 
 /**
  * GET /api/admin/spotlight — Super-admin Spotlight control center payload:

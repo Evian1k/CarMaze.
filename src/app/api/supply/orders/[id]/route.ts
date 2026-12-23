@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, fail } from '@/lib/api'
-import { getMembership } from '@/lib/orgs'
-import { jsonParse } from '@/lib/supply'
-import { unseal } from '@/lib/secret-box'
-import { assertNotDemoStaffRead } from '@/lib/demo'
+import { db } from '@/backend/db'
+import { route, ok, fail } from '@/backend/api'
+import { getMembership } from '@/backend/orgs'
+import { jsonParse } from '@/backend/supply'
+import { unseal } from '@/backend/secret-box'
+import { assertNotDemoStaffRead } from '@/backend/demo'
 
 export const dynamic = 'force-dynamic'
 
@@ -125,7 +125,7 @@ export const GET = route(async (_req: NextRequest, ctx: Ctx) => {
 })
 
 async function requireUserSafe() {
-  const { getSessionUser } = await import('@/lib/auth')
+  const { getSessionUser } = await import('@/backend/auth')
   return getSessionUser()
 }
 

@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { Toaster } from "@/components/ui/sonner";
-import { ThemeProvider } from "@/components/layout/theme-provider";
+import { Toaster } from "@/frontend/components/ui/sonner";
+import { ThemeProvider } from "@/frontend/components/layout/theme-provider";
 
 // Official CARMAZE brand typeface: Inter — the industry-standard professional UI font
 // (variable weights, full latin coverage, optimized for marketplace dashboards and listings).

@@ -1,5 +1,5 @@
-import { db } from '@/lib/db'
-import { route, requireUser } from '@/lib/api'
+import { db } from '@/backend/db'
+import { route, requireUser } from '@/backend/api'
 
 /**
  * GET /api/spotlight/packages — Spotlight advertising packages for the

@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, getIp } from '@/lib/api'
-import { getSessionUser } from '@/lib/auth'
-import { rateLimit } from '@/lib/rate-limit'
-import { shareId } from '@/lib/ids'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, getIp } from '@/backend/api'
+import { getSessionUser } from '@/backend/auth'
+import { rateLimit } from '@/backend/rate-limit'
+import { shareId } from '@/backend/ids'
 
 // CARMAZE 3D Customizer: save a validated configuration and get a share id.
 // Session is optional: anonymous visitors can build & try, signed-in users get

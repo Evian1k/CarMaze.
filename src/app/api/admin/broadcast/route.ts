@@ -1,18 +1,18 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, requireRole, getIp } from '@/lib/api'
-import { demoStaffMutationGuard } from '@/lib/demo'
-import { STAFF_ROLES } from '@/lib/auth'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, requireRole, getIp } from '@/backend/api'
+import { demoStaffMutationGuard } from '@/backend/demo'
+import { STAFF_ROLES } from '@/backend/auth'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
 
 /**
  * POST /api/admin/broadcast: ADMIN / FOUNDER only.
  *
  * Sends an in-app announcement to a selected audience and records the same
  * honest EMAIL / SMS delivery rows as every other notification in this
- * deployment (see src/lib/notify.ts): when no provider is configured the
+ * deployment (see src/backend/notify.ts): when no provider is configured the
  * EMAIL / SMS deliveries are recorded FAILED with the reason; we never
  * pretend a channel was delivered.
  *

@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client'
-import { db } from '@/lib/db'
-import { notifyMany } from '@/lib/notify'
-import { refCode } from '@/lib/ids'
+import { db } from '@/backend/db'
+import { notifyMany } from '@/backend/notify'
+import { refCode } from '@/backend/ids'
 
 type TxClient = Prisma.TransactionClient
 

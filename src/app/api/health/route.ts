@@ -1,9 +1,9 @@
-import { db } from '@/lib/db'
-import { route, ok } from '@/lib/api'
-import { mpesaConfigured, mpesaB2cConfigured } from '@/lib/mpesa'
-import { emailProviderConfigured } from '@/lib/providers/email'
-import { smsProviderConfigured, smsProviderName } from '@/lib/providers/sms'
-import { detectScanner } from '@/lib/malware-scan'
+import { db } from '@/backend/db'
+import { route, ok } from '@/backend/api'
+import { mpesaConfigured, mpesaB2cConfigured } from '@/backend/mpesa'
+import { emailProviderConfigured } from '@/backend/providers/email'
+import { smsProviderConfigured, smsProviderName } from '@/backend/providers/sms'
+import { detectScanner } from '@/backend/malware-scan'
 
 /** Health check: real DB connectivity + honest integration status. */
 export const GET = route(async () => {

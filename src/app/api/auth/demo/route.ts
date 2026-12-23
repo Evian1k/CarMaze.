@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
-import { route, ok, fail, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { demoCatalog, startDemoSession } from '@/lib/demo'
+import { route, ok, fail, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { demoCatalog, startDemoSession } from '@/backend/demo'
 
 /**
  * GET /api/auth/demo: public catalog of ENABLED demo experiences for the

@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, requireUser } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { SERVICE_CATEGORIES, SERVICE_CATEGORY_LABELS } from '@/lib/format'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, requireUser } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { SERVICE_CATEGORIES, SERVICE_CATEGORY_LABELS } from '@/shared/format'
 
 export const dynamic = 'force-dynamic'
 

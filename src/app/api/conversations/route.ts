@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, requireUser, parseBody } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { notifyMany } from '@/lib/notify'
-import { INBOX_NOTIFY_ROLES, orgInboxLink } from '@/lib/orgs'
-import { assertDemoResourceGuard } from '@/lib/demo'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, requireUser, parseBody } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { notifyMany } from '@/backend/notify'
+import { INBOX_NOTIFY_ROLES, orgInboxLink } from '@/backend/orgs'
+import { assertDemoResourceGuard } from '@/backend/demo'
 
 export const dynamic = 'force-dynamic'
 

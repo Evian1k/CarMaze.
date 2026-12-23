@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createReadStream } from 'fs'
 import { stat, mkdir } from 'fs/promises'
 import path from 'path'
-import { db } from '@/lib/db'
-import { getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
 
 /**
  * GET /api/spotlight/media/<name> — public serving route for CARMAZE SPOTLIGHT

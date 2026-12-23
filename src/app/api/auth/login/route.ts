@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { verifyPassword, createSession } from '@/lib/auth'
-import { signMfaChallenge } from '@/lib/totp'
-import { route, ok, fail, parseBody, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { verifyPassword, createSession } from '@/backend/auth'
+import { signMfaChallenge } from '@/backend/totp'
+import { route, ok, fail, parseBody, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
 
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email('Enter a valid email address'),

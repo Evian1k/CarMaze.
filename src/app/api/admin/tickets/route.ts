@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, ApiError, parseBody, requireRole } from '@/lib/api'
-import { demoStaffMutationGuard } from '@/lib/demo'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, ApiError, parseBody, requireRole } from '@/backend/api'
+import { demoStaffMutationGuard } from '@/backend/demo'
+import { audit } from '@/backend/audit'
 
 /** GET /api/admin/tickets?status=: support queue (any staff). */
 export const GET = route(async (req: NextRequest) => {
@@ -44,7 +44,7 @@ export const PATCH = route(async (req: NextRequest) => {
 
   // If the submitter is a registered user, tell them honestly in-app.
   if (ticket.userId) {
-    const { notify } = await import('@/lib/notify')
+    const { notify } = await import('@/backend/notify')
     await notify({
       userId: ticket.userId,
       type: 'SUPPORT_TICKET_UPDATED',
