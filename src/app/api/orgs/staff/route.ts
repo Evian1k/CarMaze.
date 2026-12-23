@@ -1,12 +1,12 @@
 import { NextRequest } from 'next/server'
 import { randomBytes } from 'crypto'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, parseBody, requireUser, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { hashPassword } from '@/lib/auth'
-import { notify } from '@/lib/notify'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, parseBody, requireUser, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { hashPassword } from '@/backend/auth'
+import { notify } from '@/backend/notify'
+import { audit } from '@/backend/audit'
 
 const INVITE_ROLES = ['SALES', 'MANAGER', 'FINANCE', 'STAFF'] as const
 

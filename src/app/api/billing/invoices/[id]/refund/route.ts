@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, parseBody, requireRole } from '@/lib/api'
-import { assertNotDemoActor } from '@/lib/demo'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, parseBody, requireRole } from '@/backend/api'
+import { assertNotDemoActor } from '@/backend/demo'
+import { audit } from '@/backend/audit'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -118,7 +118,7 @@ export const POST = route(async (req: NextRequest, ctx: Ctx) => {
       where: { orgId: invoice.orgId, role: 'OWNER' },
       select: { userId: true },
     })
-    const { notifyMany } = await import('@/lib/notify')
+    const { notifyMany } = await import('@/backend/notify')
     await notifyMany(owners.map((o) => o.userId), {
       type: 'INVOICE_REFUNDED',
       title: `Invoice ${invoice.refCode} refunded`,
@@ -131,7 +131,7 @@ export const POST = route(async (req: NextRequest, ctx: Ctx) => {
 
   // Notify the buyer when a consumer parts-order settles as refunded.
   if (result.customerOrderSettled) {
-    const { notify } = await import('@/lib/notify')
+    const { notify } = await import('@/backend/notify')
     if (invoice.userId) {
       await notify({
         userId: invoice.userId,

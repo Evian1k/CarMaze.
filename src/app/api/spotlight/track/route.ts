@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { db } from '@/lib/db'
-import { getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { shouldCountImpression } from '@/lib/spotlight'
+import { db } from '@/backend/db'
+import { getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { shouldCountImpression } from '@/backend/spotlight'
 
 /**
  * POST /api/spotlight/track — responsible metric collection for Spotlight.

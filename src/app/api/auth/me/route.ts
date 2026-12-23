@@ -1,6 +1,6 @@
-import { getSessionUser, getSessionDemoInfo } from '@/lib/auth'
-import { route, ok } from '@/lib/api'
-import { db } from '@/lib/db'
+import { getSessionUser, getSessionDemoInfo } from '@/backend/auth'
+import { route, ok } from '@/backend/api'
+import { db } from '@/backend/db'
 
 export const GET = route(async () => {
   const user = await getSessionUser()

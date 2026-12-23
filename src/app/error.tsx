@@ -6,9 +6,9 @@
  * recompiles / deploys swapping assets under an open tab) auto-reload once. */
 
 import { useEffect } from 'react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/frontend/components/ui/button'
 import { AlertTriangle, RotateCcw } from 'lucide-react'
-import { sessionGet, sessionSet } from '@/lib/safe-storage'
+import { sessionGet, sessionSet } from '@/frontend/lib/safe-storage'
 
 const CHUNK_ERROR = /ChunkLoadError|Loading chunk [\d]+ failed|dynamically imported module/i
 

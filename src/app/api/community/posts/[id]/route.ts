@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, fail } from '@/lib/api'
-import { getSessionUser, isStaff } from '@/lib/auth'
+import { db } from '@/backend/db'
+import { route, ok, fail } from '@/backend/api'
+import { getSessionUser, isStaff } from '@/backend/auth'
 
 type Ctx = { params: Promise<Record<string, string>> }
 

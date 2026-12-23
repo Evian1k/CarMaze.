@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, requireUser, ApiError } from '@/lib/api'
-import { audit } from '@/lib/audit'
-import { notify, notifyMany } from '@/lib/notify'
-import { getMembership } from '@/lib/orgs'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, requireUser, ApiError } from '@/backend/api'
+import { audit } from '@/backend/audit'
+import { notify, notifyMany } from '@/backend/notify'
+import { getMembership } from '@/backend/orgs'
 
 export const dynamic = 'force-dynamic'
 

@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, fail, requireRole, getIp } from '@/lib/api'
-import { STAFF_ROLES } from '@/lib/auth'
-import { rateLimit } from '@/lib/rate-limit'
-import { PARTNER_STATUSES, parsePartnerNotes, parseServiceAreas } from '@/lib/partners'
+import { db } from '@/backend/db'
+import { route, ok, fail, requireRole, getIp } from '@/backend/api'
+import { STAFF_ROLES } from '@/backend/auth'
+import { rateLimit } from '@/backend/rate-limit'
+import { PARTNER_STATUSES, parsePartnerNotes, parseServiceAreas } from '@/shared/partners'
 
 export const dynamic = 'force-dynamic'
 

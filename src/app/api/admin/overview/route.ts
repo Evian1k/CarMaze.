@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, fail, requireRole, getIp } from '@/lib/api'
-import { STAFF_ROLES } from '@/lib/auth'
-import { rateLimit } from '@/lib/rate-limit'
+import { db } from '@/backend/db'
+import { route, ok, fail, requireRole, getIp } from '@/backend/api'
+import { STAFF_ROLES } from '@/backend/auth'
+import { rateLimit } from '@/backend/rate-limit'
 
 const REVIEWABLE = ['SUBMITTED', 'UNDER_REVIEW', 'MORE_INFO_REQUIRED', 'RESUBMITTED']
 

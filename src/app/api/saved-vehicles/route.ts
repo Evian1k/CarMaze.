@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { Prisma } from '@prisma/client'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, parseBody, requireUser } from '@/lib/api'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, parseBody, requireUser } from '@/backend/api'
 
 // ───────────────────────── GET /api/saved-vehicles ─────────────────────────
 export const GET = route(async () => {

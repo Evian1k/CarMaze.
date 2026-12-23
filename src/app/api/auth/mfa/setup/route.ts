@@ -1,9 +1,9 @@
-import { db } from '@/lib/db'
-import { requireUser } from '@/lib/api'
-import { route, ok, fail } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
-import { generateTotpSecret, totpUri } from '@/lib/totp'
+import { db } from '@/backend/db'
+import { requireUser } from '@/backend/api'
+import { route, ok, fail } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
+import { generateTotpSecret, totpUri } from '@/backend/totp'
 
 /**
  * Step 1 of TOTP enrolment: generate a fresh base32 secret and save it on the

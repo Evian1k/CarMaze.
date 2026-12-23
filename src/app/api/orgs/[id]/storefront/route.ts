@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
-import { route, ok, ApiError, type RouteCtx } from '@/lib/api'
-import { buildStorefrontPayload } from '@/lib/storefront'
+import { route, ok, ApiError, type RouteCtx } from '@/backend/api'
+import { buildStorefrontPayload } from '@/backend/storefront'
 
 export const dynamic = 'force-dynamic'
 

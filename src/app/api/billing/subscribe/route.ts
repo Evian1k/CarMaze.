@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, requireUser, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { refCode } from '@/lib/ids'
-import { notify } from '@/lib/notify'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, requireUser, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { refCode } from '@/backend/ids'
+import { notify } from '@/backend/notify'
+import { audit } from '@/backend/audit'
 
 const bodySchema = z.object({
   planCode: z.string().trim().min(2).max(40),

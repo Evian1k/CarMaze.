@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { readFile } from 'fs/promises'
 import path from 'path'
-import { route, fail, requireUser, ApiError } from '@/lib/api'
-import { hasRole, STAFF_ROLES } from '@/lib/auth'
-import { assertNotDemoStaffRead } from '@/lib/demo'
-import { db } from '@/lib/db'
-import { isEvidenceParticipant } from '@/lib/evidence-acl'
+import { route, fail, requireUser, ApiError } from '@/backend/api'
+import { hasRole, STAFF_ROLES } from '@/backend/auth'
+import { assertNotDemoStaffRead } from '@/backend/demo'
+import { db } from '@/backend/db'
+import { isEvidenceParticipant } from '@/backend/evidence-acl'
 
 type Ctx = { params: Promise<{ name: string }> }
 

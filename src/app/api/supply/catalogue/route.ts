@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok } from '@/lib/api'
-import { jsonParse } from '@/lib/supply'
+import { db } from '@/backend/db'
+import { route, ok } from '@/backend/api'
+import { jsonParse } from '@/backend/supply'
 
 export const dynamic = 'force-dynamic'
 

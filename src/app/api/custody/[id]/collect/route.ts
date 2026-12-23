@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import bcrypt from 'bcryptjs'
-import { db } from '@/lib/db'
-import { route, ok, ApiError, requireUser, parseBody, type RouteCtx } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
-import { notify } from '@/lib/notify'
+import { db } from '@/backend/db'
+import { route, ok, ApiError, requireUser, parseBody, type RouteCtx } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
+import { notify } from '@/backend/notify'
 
 export const dynamic = 'force-dynamic'
 

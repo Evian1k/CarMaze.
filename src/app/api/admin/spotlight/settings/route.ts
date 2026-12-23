@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, requireRole, ApiError } from '@/lib/api'
-import { audit } from '@/lib/audit'
-import { demoStaffMutationGuard } from '@/lib/demo'
+import { db } from '@/backend/db'
+import { route, requireRole, ApiError } from '@/backend/api'
+import { audit } from '@/backend/audit'
+import { demoStaffMutationGuard } from '@/backend/demo'
 
 /**
  * PATCH /api/admin/spotlight/settings — scheduling configuration.

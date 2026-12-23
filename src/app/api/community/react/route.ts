@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, requireUser, ApiError } from '@/lib/api'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, requireUser, ApiError } from '@/backend/api'
 
 const reactSchema = z.object({
   postId: z.string().min(1),

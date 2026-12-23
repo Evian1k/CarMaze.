@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, requireUser, parseBody, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
-import { assertDemoResourceGuard } from '@/lib/demo'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, requireUser, parseBody, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
+import { assertDemoResourceGuard } from '@/backend/demo'
 
 // Reviews are earned, never bought: a customer may review a business only
 // after a real, completed engagement with it.

@@ -1,13 +1,13 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, requireUser, parseBody, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { refCode } from '@/lib/ids'
-import { notifyMany } from '@/lib/notify'
-import { audit } from '@/lib/audit'
-import { SERVICE_CATEGORIES } from '@/lib/format'
-import { isActorDemo } from '@/lib/request-context'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, requireUser, parseBody, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { refCode } from '@/backend/ids'
+import { notifyMany } from '@/backend/notify'
+import { audit } from '@/backend/audit'
+import { SERVICE_CATEGORIES } from '@/shared/format'
+import { isActorDemo } from '@/backend/request-context'
 
 // ─────────────────────────── POST: customer creates a request ───────────────────────────
 

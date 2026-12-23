@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, requireUser } from '@/lib/api'
-import { shareId } from '@/lib/ids'
+import { db } from '@/backend/db'
+import { route, ok, requireUser } from '@/backend/api'
+import { shareId } from '@/backend/ids'
 
 // ───────────────────── CARMAZE Loyalty & Referrals ─────────────────────
 // One transparent, read-only summary of the signed-in customer's points.

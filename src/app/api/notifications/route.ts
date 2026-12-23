@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, parseBody, requireUser } from '@/lib/api'
+import { db } from '@/backend/db'
+import { route, ok, parseBody, requireUser } from '@/backend/api'
 
 export const GET = route(async (req: NextRequest) => {
   const user = await requireUser()

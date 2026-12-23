@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, parseBody, requireUser, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { stkPush, mpesaConfigured, MpesaNotConfiguredError } from '@/lib/mpesa'
-import { audit } from '@/lib/audit'
-import { assertNotDemoActor } from '@/lib/demo'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, parseBody, requireUser, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { stkPush, mpesaConfigured, MpesaNotConfiguredError } from '@/backend/mpesa'
+import { audit } from '@/backend/audit'
+import { assertNotDemoActor } from '@/backend/demo'
 
 const bodySchema = z.object({
   invoiceId: z.string().min(1),

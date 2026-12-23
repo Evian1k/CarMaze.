@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, fail, requireRole, getIp } from '@/lib/api'
-import { ROLE } from '@/lib/auth'
-import { rateLimit } from '@/lib/rate-limit'
+import { db } from '@/backend/db'
+import { route, ok, fail, requireRole, getIp } from '@/backend/api'
+import { ROLE } from '@/backend/auth'
+import { rateLimit } from '@/backend/rate-limit'
 
 export const dynamic = 'force-dynamic'
 

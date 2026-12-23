@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, parseBody, requireRole } from '@/lib/api'
-import { DEMO_SESSION_MINUTES_MAX } from '@/lib/demo'
-import { audit } from '@/lib/audit'
-import { rateLimit } from '@/lib/rate-limit'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, parseBody, requireRole } from '@/backend/api'
+import { DEMO_SESSION_MINUTES_MAX } from '@/backend/demo'
+import { audit } from '@/backend/audit'
+import { rateLimit } from '@/backend/rate-limit'
 
 /**
  * GET /api/admin/demo-accounts: demo account registry + recent demo sign-ins.

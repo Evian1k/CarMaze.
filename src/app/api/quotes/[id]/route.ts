@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, ApiError, requireUser, parseBody } from '@/lib/api'
-import { notifyMany } from '@/lib/notify'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, ApiError, requireUser, parseBody } from '@/backend/api'
+import { notifyMany } from '@/backend/notify'
+import { audit } from '@/backend/audit'
 
 type Ctx = { params: Promise<{ id: string }> }
 

@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, parseBody, requireRole } from '@/lib/api'
-import { assertNotDemoActor } from '@/lib/demo'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, parseBody, requireRole } from '@/backend/api'
+import { assertNotDemoActor } from '@/backend/demo'
 import { activatePaidInvoice } from '../../../_activate'
 
 type Ctx = { params: Promise<{ id: string }> }

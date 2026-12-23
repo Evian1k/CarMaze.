@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, requireUser, parseBody, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { refCode } from '@/lib/ids'
-import { notify, notifyMany } from '@/lib/notify'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, requireUser, parseBody, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { refCode } from '@/backend/ids'
+import { notify, notifyMany } from '@/backend/notify'
+import { audit } from '@/backend/audit'
 
 export const ROADSIDE_DISCLAIMER =
   'CARMAZE connects you with independent providers: this is not an emergency service. For emergencies call 999/112.'

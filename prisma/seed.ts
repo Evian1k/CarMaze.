@@ -5,7 +5,7 @@
  * Demo accounts: one for EVERY platform (documented for the pilot, change
  * before launch). Password for all: CarmazeDemo2025!
  * ALL seeded users/orgs are marked isDemo=true: demo sessions are sandboxed
- * away from real users via src/lib/demo.ts (no real notifications, no real
+ * away from real users via src/backend/demo.ts (no real notifications, no real
  * M-Pesa, no mutations outside the demo ecosystem).
  *
  *   Platform staff (Control Center, #/admin, invited staff only):

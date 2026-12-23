@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { readFile } from 'fs/promises'
 import path from 'path'
-import { fail } from '@/lib/api'
+import { fail } from '@/backend/api'
 
 export const dynamic = 'force-dynamic'
 

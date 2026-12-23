@@ -1,12 +1,12 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, parseBody, requireUser, getIp } from '@/lib/api'
-import { STAFF_ROLES } from '@/lib/auth'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
-import { notify } from '@/lib/notify'
-import { assertDemoResourceGuard } from '@/lib/demo'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, parseBody, requireUser, getIp } from '@/backend/api'
+import { STAFF_ROLES } from '@/backend/auth'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
+import { notify } from '@/backend/notify'
+import { assertDemoResourceGuard } from '@/backend/demo'
 
 // ───────────────────────── helpers ─────────────────────────
 

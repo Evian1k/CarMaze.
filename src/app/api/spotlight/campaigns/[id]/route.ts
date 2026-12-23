@@ -1,16 +1,16 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, requireUser, ApiError, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
-import { notify } from '@/lib/notify'
-import { SPOTLIGHT_MEDIA_URL_SHAPE } from '@/lib/upload-url'
+import { db } from '@/backend/db'
+import { route, requireUser, ApiError, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
+import { notify } from '@/backend/notify'
+import { SPOTLIGHT_MEDIA_URL_SHAPE } from '@/backend/upload-url'
 import {
   requireSpotlightOrg,
   validateSpotlightDestination,
   SPOTLIGHT_ORG_ROLES,
-} from '@/lib/spotlight'
+} from '@/backend/spotlight'
 
 /**
  * GET   /api/spotlight/campaigns/[id] — own-org campaign detail + slot history

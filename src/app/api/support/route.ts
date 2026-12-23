@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, parseBody, fail, getIp } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { refCode } from '@/lib/ids'
-import { contextSessionUser } from '@/lib/request-context'
+import { db } from '@/backend/db'
+import { route, ok, parseBody, fail, getIp } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { refCode } from '@/backend/ids'
+import { contextSessionUser } from '@/backend/request-context'
 
 const schema = z.object({
   name: z.string().trim().min(2).max(80),

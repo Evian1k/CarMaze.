@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, requireUser, getIp } from '@/lib/api'
-import { getSessionUser } from '@/lib/auth'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, requireUser, getIp } from '@/backend/api'
+import { getSessionUser } from '@/backend/auth'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
 
 const PAGE_SIZE = 15
 

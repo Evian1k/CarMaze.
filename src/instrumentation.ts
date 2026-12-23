@@ -8,6 +8,6 @@ export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
   // Never run during the production build phase.
   if (process.env.NEXT_PHASE === 'phase-production-build') return
-  const { startScheduledJobs } = await import('@/lib/jobs')
+  const { startScheduledJobs } = await import('@/backend/jobs')
   startScheduledJobs()
 }

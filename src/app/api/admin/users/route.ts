@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, ApiError, parseBody, requireRole } from '@/lib/api'
-import { demoStaffMutationGuard, assertNotDemoStaffRead } from '@/lib/demo'
-import { notify } from '@/lib/notify'
-import { audit } from '@/lib/audit'
+import { db } from '@/backend/db'
+import { route, ok, ApiError, parseBody, requireRole } from '@/backend/api'
+import { demoStaffMutationGuard, assertNotDemoStaffRead } from '@/backend/demo'
+import { notify } from '@/backend/notify'
+import { audit } from '@/backend/audit'
 
 /**
  * GET /api/admin/users?q=: staff user directory with org memberships.

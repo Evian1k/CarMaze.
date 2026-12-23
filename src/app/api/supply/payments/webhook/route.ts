@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { ok, fail } from '@/lib/api'
-import { parseCallback } from '@/lib/mpesa'
-import { auditTx } from '@/lib/audit'
-import { poEvent } from '@/lib/supply'
-import { verifyWebhookSignature, webhookRejected } from '@/lib/webhook-auth'
+import { db } from '@/backend/db'
+import { ok, fail } from '@/backend/api'
+import { parseCallback } from '@/backend/mpesa'
+import { auditTx } from '@/backend/audit'
+import { poEvent } from '@/backend/supply'
+import { verifyWebhookSignature, webhookRejected } from '@/backend/webhook-auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +27,7 @@ const TERMINAL_ESCROW_STATES = ['RELEASED', 'PARTIALLY_RELEASED', 'REFUNDED', 'C
  *
  * Source validation: when MPESA_WEBHOOK_SECRET is configured, requests must
  * present it in the x-carmaze-signature header (timing-safe compare); see
- * src/lib/webhook-auth.ts.
+ * src/backend/webhook-auth.ts.
  */
 export async function POST(req: NextRequest): Promise<Response> {
   const sig = verifyWebhookSignature(req)

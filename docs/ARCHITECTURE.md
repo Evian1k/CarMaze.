@@ -23,11 +23,11 @@ backend service, no second database and no mock data layer.
 
 | Layer | Implementation | Notes |
 |---|---|---|
-| Frontend | React 19 single-page application rendered on the `/` route | Views are switched with shareable hash routes (`#/cars`, `#/dealer?tab=billing`) parsed by `src/hooks/use-hash-route.ts`; ~27 views lazy-load via `dynamic()` with `ssr: false` |
-| API | ~150 Next.js Route Handlers under `src/app/api/**/route.ts` | Every handler is wrapped by `route()` (`src/lib/api.ts`): request context, zod validation (`parseBody`), uniform error mapping, `requireUser`/`requireRole` guards |
-| Data | SQLite via Prisma 6 — **107 models**, 5 versioned migrations + `migration_lock.toml` | Money is stored in integer minor units; JSON columns are strings parsed by `src/lib/json.ts`; schema changes only via `prisma migrate dev` (additive policy) |
+| Frontend | React 19 single-page application rendered on the `/` route | Views are switched with shareable hash routes (`#/cars`, `#/dealer?tab=billing`) parsed by `src/frontend/hooks/use-hash-route.ts`; ~27 views lazy-load via `dynamic()` with `ssr: false` |
+| API | ~150 Next.js Route Handlers under `src/app/api/**/route.ts` | Every handler is wrapped by `route()` (`src/backend/api.ts`): request context, zod validation (`parseBody`), uniform error mapping, `requireUser`/`requireRole` guards |
+| Data | SQLite via Prisma 6 — **107 models**, 5 versioned migrations + `migration_lock.toml` | Money is stored in integer minor units; JSON columns are strings parsed by `src/backend/json.ts`; schema changes only via `prisma migrate dev` (additive policy) |
 | Files | Local disk split into public (`/api/media/*`) and private (`/api/files/*`) zones | Served by dedicated routes with permission checks and access logging — see §6 |
-| Jobs | In-process scheduler started once per server process from `src/instrumentation.ts` | `src/lib/jobs.ts` — see §7 |
+| Jobs | In-process scheduler started once per server process from `src/instrumentation.ts` | `src/backend/jobs.ts` — see §7 |
 | Auth | Custom JWT session system (`jose` HS256), bcryptjs, self-implemented RFC 6238 TOTP | NextAuth is installed but deliberately unused — see §4 |
 
 ```mermaid
@@ -40,7 +40,7 @@ flowchart LR
         API["~150 API route handlers<br/>route() + zod validation"]
         Guards["Auth / RBAC / org isolation<br/>demo sandbox guards"]
         Jobs["Scheduled jobs runner<br/>instrumentation.ts"]
-        Spot["Spotlight rotation engine<br/>src/lib/spotlight.ts"]
+        Spot["Spotlight rotation engine<br/>src/backend/spotlight.ts"]
     end
     subgraph Data["Data layer"]
         DB[("SQLite via Prisma<br/>107 models")]
@@ -77,12 +77,12 @@ shareable while satisfying the single-visible-route deployment.
   lazy-loads it with `ssr: false`.
 - Pre-hydration paint is a branded boot screen; a top-level error boundary turns any render
   crash into a recovery UI (auto-reload once for chunk-load errors); all `localStorage`
-  access goes through `src/lib/safe-storage.ts` so sandboxed iframes cannot blank the app.
+  access goes through `src/frontend/lib/safe-storage.ts` so sandboxed iframes cannot blank the app.
 - The intro animation is gated: shown once per browser, only on bare-homepage arrival, and
   never for reduced-motion or data-saver users.
 
 Hash routing is a routing UX, not an authorization mechanism. View-level role checks live in
-`src/lib/view-guard.ts` (see §5) and are explicitly **not** the security boundary — every API
+`src/frontend/lib/view-guard.ts` (see §5) and are explicitly **not** the security boundary — every API
 re-checks role, org membership and ownership server-side.
 
 ---
@@ -121,7 +121,7 @@ detail in [CARMAZE_SECURITY_AUDIT.md](CARMAZE_SECURITY_AUDIT.md).
    resolves a session, so suspension and role revocation take effect immediately, and `sv` is
    compared against the database so **password reset and MFA-disable instantly invalidate
    every previously issued session**.
-5. **MFA (optional)** — self-implemented RFC 6238 TOTP (`src/lib/totp.ts`, timing-safe
+5. **MFA (optional)** — self-implemented RFC 6238 TOTP (`src/backend/totp.ts`, timing-safe
    compare). Enable/verify uses a short-lived scoped challenge JWT; disable requires the
    account password (re-authentication for a sensitive action) and revokes other sessions.
 6. **Verification codes** — email/phone verification, dispatch handover OTPs, custody
@@ -163,12 +163,12 @@ Authorization is layered and deny-by-default:
 | Layer | Where | Example |
 |---|---|---|
 | Platform role (`User.roles`, CSV) | `requireRole` in every endpoint | `SUPPORT`, `REVIEWER`, `MODERATOR`, `FINANCE`, `ADMIN`, `FOUNDER` are staff roles; `FOUNDER` is a protected target in every admin guard |
-| Org membership (`OrgMember.role`) | `getMembership` / `requireOrgMember` (`src/lib/orgs.ts`) | `OWNER`, `MANAGER`, `SALES`, `FINANCE`, `STAFF`, `MECHANIC`, supply roles |
-| Action matrix | `roleCan` in `src/lib/supply.ts` | Procurement actions (quote, pay, release, approve) gated per org role |
+| Org membership (`OrgMember.role`) | `getMembership` / `requireOrgMember` (`src/backend/orgs.ts`) | `OWNER`, `MANAGER`, `SALES`, `FINANCE`, `STAFF`, `MECHANIC`, supply roles |
+| Action matrix | `roleCan` in `src/backend/supply.ts` | Procurement actions (quote, pay, release, approve) gated per org role |
 | Resource ownership | `assertParticipant`, `canManageVehicle`, ownership helpers | Offers, custody, conversations, documents |
-| Demo sandbox | `src/lib/demo.ts` guards | Demo sessions cannot touch real payments, real KYC documents, real user directories or any escrow action |
+| Demo sandbox | `src/backend/demo.ts` guards | Demo sessions cannot touch real payments, real KYC documents, real user directories or any escrow action |
 
-**Role lists per portal** (from `src/lib/view-guard.ts`; UX-level view gating — the server
+**Role lists per portal** (from `src/frontend/lib/view-guard.ts`; UX-level view gating — the server
 re-checks everything):
 
 | View | Roles allowed to render |
@@ -222,7 +222,7 @@ sides.
 
 ## 7. Scheduled jobs
 
-`src/lib/jobs.ts` starts once per server process (from `src/instrumentation.ts`) with these
+`src/backend/jobs.ts` starts once per server process (from `src/instrumentation.ts`) with these
 sweeps:
 
 | Cadence | Sweep | Effect |
@@ -244,7 +244,7 @@ timers are `unref`'d so they never keep the process alive.
 
 ## 8. Spotlight rotation design
 
-CARMAZE SPOTLIGHT (homepage advertising) is **server-authoritative** (`src/lib/spotlight.ts`):
+CARMAZE SPOTLIGHT (homepage advertising) is **server-authoritative** (`src/backend/spotlight.ts`):
 
 - Exposure windows are materialised as `SpotlightSlot` rows (30-minute default, admin-
   configurable). Browser timers never decide what is on screen — every visitor GET resolves

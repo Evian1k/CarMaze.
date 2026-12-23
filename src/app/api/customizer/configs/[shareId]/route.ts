@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, ApiError } from '@/lib/api'
+import { db } from '@/backend/db'
+import { route, ok, ApiError } from '@/backend/api'
 
 // CARMAZE 3D Customizer: restore a shared configuration by its share id.
 // GET /api/customizer/configs/[shareId]

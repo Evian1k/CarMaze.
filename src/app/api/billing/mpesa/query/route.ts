@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { db } from '@/lib/db'
-import { route, ok, fail, parseBody, requireRole } from '@/lib/api'
-import { audit } from '@/lib/audit'
-import { assertNotDemoActor } from '@/lib/demo'
-import { stkQuery, mpesaConfigured, MpesaNotConfiguredError } from '@/lib/mpesa'
+import { db } from '@/backend/db'
+import { route, ok, fail, parseBody, requireRole } from '@/backend/api'
+import { audit } from '@/backend/audit'
+import { assertNotDemoActor } from '@/backend/demo'
+import { stkQuery, mpesaConfigured, MpesaNotConfiguredError } from '@/backend/mpesa'
 
 const schema = z.object({
   checkoutRequestId: z.string().trim().min(6).max(60),

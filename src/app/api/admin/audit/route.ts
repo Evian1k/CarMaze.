@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, requireRole } from '@/lib/api'
-import { assertNotDemoStaffRead } from '@/lib/demo'
+import { db } from '@/backend/db'
+import { route, ok, requireRole } from '@/backend/api'
+import { assertNotDemoStaffRead } from '@/backend/demo'
 
 const PAGE_SIZE = 50
 

@@ -2,7 +2,7 @@ import { expect, mock, test } from 'bun:test'
 import { NextRequest } from 'next/server'
 
 const query = mock(async () => [{ result: 1 }])
-mock.module('@/lib/db', () => ({ db: { $queryRaw: query } }))
+mock.module('@/backend/db', () => ({ db: { $queryRaw: query } }))
 
 const { GET } = await import('@/app/api/health/route')
 

@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import bcrypt from 'bcryptjs'
-import { db } from '@/lib/db'
-import { route, ok, fail, ApiError, requireUser, parseBody, type RouteCtx } from '@/lib/api'
-import { sixDigitCode } from '@/lib/ids'
-import { audit } from '@/lib/audit'
-import { notifyOrgMembers } from '@/lib/orgs'
+import { db } from '@/backend/db'
+import { route, ok, fail, ApiError, requireUser, parseBody, type RouteCtx } from '@/backend/api'
+import { sixDigitCode } from '@/backend/ids'
+import { audit } from '@/backend/audit'
+import { notifyOrgMembers } from '@/backend/orgs'
 
 export const dynamic = 'force-dynamic'
 

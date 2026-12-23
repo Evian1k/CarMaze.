@@ -1,13 +1,13 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import bcrypt from 'bcryptjs'
-import { db } from '@/lib/db'
-import { requireUser } from '@/lib/api'
-import { route, ok, fail, parseBody } from '@/lib/api'
-import { rateLimit } from '@/lib/rate-limit'
-import { audit } from '@/lib/audit'
-import { sixDigitCode } from '@/lib/ids'
-import { smsProviderConfigured, sendSms } from '@/lib/providers/sms'
+import { db } from '@/backend/db'
+import { requireUser } from '@/backend/api'
+import { route, ok, fail, parseBody } from '@/backend/api'
+import { rateLimit } from '@/backend/rate-limit'
+import { audit } from '@/backend/audit'
+import { sixDigitCode } from '@/backend/ids'
+import { smsProviderConfigured, sendSms } from '@/backend/providers/sms'
 
 const schema = z.object({
   action: z.enum(['request', 'confirm']),

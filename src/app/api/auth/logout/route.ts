@@ -1,6 +1,6 @@
-import { destroySession, getSessionUser } from '@/lib/auth'
-import { route, ok } from '@/lib/api'
-import { audit } from '@/lib/audit'
+import { destroySession, getSessionUser } from '@/backend/auth'
+import { route, ok } from '@/backend/api'
+import { audit } from '@/backend/audit'
 
 export const POST = route(async () => {
   const user = await getSessionUser()

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok } from '@/lib/api'
-import { availableQty } from '@/lib/supply'
+import { db } from '@/backend/db'
+import { route, ok } from '@/backend/api'
+import { availableQty } from '@/backend/supply'
 
 export const dynamic = 'force-dynamic'
 

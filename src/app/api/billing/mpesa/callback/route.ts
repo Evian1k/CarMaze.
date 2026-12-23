@@ -1,17 +1,17 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok } from '@/lib/api'
-import { parseCallback, type DarajaCallback } from '@/lib/mpesa'
+import { db } from '@/backend/db'
+import { route, ok } from '@/backend/api'
+import { parseCallback, type DarajaCallback } from '@/backend/mpesa'
 import { activatePaidInvoiceTx, drainNotifyQueue, type NotifyJob } from '../../_activate'
-import { auditTx } from '@/lib/audit'
-import { verifyWebhookSignature, webhookRejected } from '@/lib/webhook-auth'
+import { auditTx } from '@/backend/audit'
+import { verifyWebhookSignature, webhookRejected } from '@/backend/webhook-auth'
 
 /**
  * POST /api/billing/mpesa/callback: PUBLIC endpoint called by Safaricom Daraja.
  *
  * SECURITY: when MPESA_WEBHOOK_SECRET is configured, callbacks must present it
  * in the x-carmaze-signature header (timing-safe compare). Without the secret
- * the callback is REJECTED in production (fail-closed, see src/lib/webhook-auth.ts);
+ * the callback is REJECTED in production (fail-closed, see src/backend/webhook-auth.ts);
  * only development/sandbox accepts unsigned callbacks, and every such
  * acceptance is audit-logged.
  *

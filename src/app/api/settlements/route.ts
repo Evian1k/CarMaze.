@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, requireUser } from '@/lib/api'
-import { hasRole, STAFF_ROLES } from '@/lib/auth'
+import { db } from '@/backend/db'
+import { route, ok, requireUser } from '@/backend/api'
+import { hasRole, STAFF_ROLES } from '@/backend/auth'
 
 /**
  * GET /api/settlements — supplier settlement ledger.

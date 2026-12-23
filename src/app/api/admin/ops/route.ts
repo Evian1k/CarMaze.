@@ -1,7 +1,7 @@
-import { db } from '@/lib/db'
-import { route, ok, requireRole } from '@/lib/api'
-import { STAFF_ROLES } from '@/lib/auth'
-import { mpesaConfigured } from '@/lib/mpesa'
+import { db } from '@/backend/db'
+import { route, ok, requireRole } from '@/backend/api'
+import { STAFF_ROLES } from '@/backend/auth'
+import { mpesaConfigured } from '@/backend/mpesa'
 
 /**
  * GET /api/admin/ops: operations dashboard data:

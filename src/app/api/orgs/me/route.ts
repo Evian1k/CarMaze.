@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, requireUser } from '@/lib/api'
+import { db } from '@/backend/db'
+import { route, ok, requireUser } from '@/backend/api'
 
 /**
  * GET /api/orgs/me

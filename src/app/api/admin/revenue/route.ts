@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
-import { db } from '@/lib/db'
-import { route, ok, requireRole, fail } from '@/lib/api'
-import { ROLE } from '@/lib/auth'
-import { assertNotDemoStaffRead } from '@/lib/demo'
-import { getFees } from '@/lib/supply'
+import { db } from '@/backend/db'
+import { route, ok, requireRole, fail } from '@/backend/api'
+import { ROLE } from '@/backend/auth'
+import { assertNotDemoStaffRead } from '@/backend/demo'
+import { getFees } from '@/backend/supply'
 
 export const dynamic = 'force-dynamic'
 

@@ -1,94 +1,31 @@
-# PART 3 — COMPLETE PROJECT STRUCTURE
+# CarMaze project structure
 
-Verified tree (node_modules/.next omitted). After the tree: what each area controls, and how to change a feature safely.
+See the [repository map](../README.md#5-repository-structure) for the top-level directories. The import prefix `@/` points to `src/`.
 
 ```
-/home/z/my-project
-├── package.json                  # scripts (dev/build/start/lint/db:*/seed), dependencies
-├── next.config.ts                # output:"standalone", allowedDevOrigins, ignoreBuildErrors
-├── tsconfig.json                 # strict TS, "@/*" → src/*, bundler resolution
-├── tailwind.config.ts            # darkMode:"class", shadcn HSL variable theme
-├── components.json               # shadcn "new-york" config
-├── eslint.config.mjs             # eslint-config-next (relaxed TS rules)
-├── postcss.config.mjs            # @tailwindcss/postcss (Tailwind v4)
-├── Caddyfile                     # :81 → :3000; ?XTransformPort= → local port proxy
-├── bun.lock
-├── .env                          # DATABASE_URL only (secrets not committed)
-│
-├── prisma/
-│   ├── schema.prisma             # 99 models — the single source of database truth
-│   ├── seed.ts                   # full demo world (22 users, 8 orgs, 12 vehicles, …)
-│   └── seed-supply.ts            # supply network seed (categories, products, stock, POs)
-│   migrations/           # versioned Prisma migrations (source of truth)
-│
-├── db/
-│   └── custom.db                 # SQLite database file (~1.6 MB)
-│
-├── data/
-│   └── uploads/                  # served by /api/files & /api/media (seed-provisioned)
-│       └── media/                # public media files (hash-named)
-│
-├── public/                       # brand assets, images (12 car photos), video/intro.mp4,
-│   │                             # manifest.webmanifest, robots.txt, icons, logo.svg
-├── docs/                         # THIS documentation suite
-├── upload/                       # founder's original briefs (product source of truth)
-│
-├── scripts/
-│   ├── start-dev-daemon.py       # daemonised `bun run dev` (survives session reaping)
-│   ├── gen-intro-video.ts        # one-shot AI video generation for public/video/intro.mp4
-│   ├── make-brand-transparent.py # emblem extraction (PIL)
-│   └── build-brand.ts            # sharp pipeline → all logo/icon sizes + OG card
-│
-├── verification/
-│   └── security-tests.ts         # live RBAC/security suite (15 sections)
-│
-├── tests/                        # sandbox deploy-pipeline shell tests (not product tests)
-├── examples/websocket/           # Socket.IO chat demo (server.ts :3003 + frontend.tsx) — reference only
-├── agent-ctx/                    # historical sub-agent working notes (not product code)
-├── download/                     # static export notes
-│
-└── src/
-    ├── app/
-    │   ├── layout.tsx            # root layout: ThemeProvider, Toaster, metadata
-    │   ├── page.tsx              # THE single page: view registry + guards + AppShell
-    │   ├── error.tsx / global-error.tsx
-    │   ├── globals.css           # Tailwind v4 + shadcn variables + brand theme
-    │   └── api/                  # ← ALL backend endpoints (see breakdown below)
-    │
-    ├── views/                    # 27 SPA views, one folder per hash route
-    │   ├── home/ marketplace/ vehicle-detail/ sell/ seller-dashboard/
-    │   ├── showrooms/ org-storefront/ dealer/ garages/ garage-dashboard/
-    │   ├── supply/ supplier/ procurement/ logistics/
-    │   ├── my-garage/ account/ auth/ admin/ (+ admin/demo-tab.tsx)
-    │   ├── memberships/ roadside/ partners/ platforms/ community/
-    │   ├── customizer/ static/ not-found/ access-denied/
-    │
-    ├── components/
-    │   ├── ui/                   # 39 shadcn/ui primitives (button, dialog, table…)
-    │   ├── layout/               # app-shell, mobile-tabbar, command-palette, intro,
-    │   │                         # demo-banner, boot-screen, error-boundary, theme-*
-    │   ├── storefront/           # org storefront parts, dialogs, handover-dialog, settings
-    │   ├── messaging/            # conversation-panel (MessagesTab, unread hook)
-    │   ├── protection/           # vehicle-protection, customer-test-drives
-    │   ├── branches/             # branch-manager (+ TransfersPanel export, currently unused)
-    │   ├── biz/                  # memberships-manager, trust-credit-manager
-    │   ├── billing/              # promotions-section (campaigns + M-Pesa)
-    │   ├── account/              # subscriptions-panel, customer-orders
-    │   ├── supplier/             # SupplierOS tabs (gate, products, orders, warehouses…)
-    │   ├── supply/               # public supply UI (catalogue, fitment-finder, product-detail…)
-    │   ├── procurement/          # garage procurement (cart, order lifecycle, approvals…)
-    │   ├── admin/                # verification-center, revenue-dashboard, supply-console
-    │   ├── seller/               # verification-panel (SELLER KYC)
-    │   ├── ai/                   # car-finder, listing-assistant, garage-assistant, shared
-    │   ├── marketplace/          # vehicle-card
-    │   ├── auth/                 # demo-accounts section
-    │   ├── customizer/           # presets + car-scene (three.js)
-    │   ├── brand/ motion/ partners/ loyalty/   # logo, animation primitives, dialogs, rewards
-    │
-    ├── lib/                      # server+client shared logic (see 3.2)
-    ├── hooks/                    # use-hash-route, use-mobile, use-toast (unused)
-    └── stores/                   # zustand: auth.ts, cart.ts
+src/
+├── frontend/
+│   ├── views/          Screens such as garage-dashboard and marketplace
+│   ├── components/     Reusable UI and feature components
+│   ├── hooks/          React hooks and hash routing
+│   ├── stores/         Session and cart state
+│   └── lib/            HTTP client, browser storage and view helpers
+├── backend/
+│   ├── api.ts          Request handling and authorization helpers
+│   ├── auth.ts         Sessions and roles
+│   ├── db.ts           Prisma client
+│   ├── providers/      Email and SMS integrations
+│   └── jobs.ts         Scheduled background work
+├── shared/             Formatting and partner definitions
+├── app/
+│   ├── page.tsx        Frontend entry point and view registry
+│   ├── layout.tsx      Root layout
+│   ├── globals.css     Global styles
+│   └── api/            Backend routes and endpoint-specific business logic
+└── instrumentation.ts  Server startup hook
 ```
+
+For an HTTP request, match the URL to a file under `src/app/api`. For example, `/api/health` runs [the health handler](../src/app/api/health/route.ts), which uses [the backend database client](../src/backend/db.ts). The file path determines the public URL. The frontend and backend ship together in the Next.js application.
 
 ## 3.1 API routes by module (`src/app/api/`)
 
@@ -120,7 +57,9 @@ Verified tree (node_modules/.next omitted). After the tree: what each area contr
 | `dealer/` | dashboard + copilot (rule-based insights) |
 | `admin/` | overview, users, staff, listings, applications(sweep), supply console, logistics, campaigns, partners, tickets, ops, broadcast, settings, audit, revenue, fees, demo-accounts(+reset) |
 
-## 3.2 The `src/lib/` kernel (what to touch and what not to)
+## 3.2 Backend helpers and dependencies
+
+Paths are relative to `src/backend/` unless otherwise marked.
 
 | File | Role | Change risk |
 |---|---|---|
@@ -136,36 +75,36 @@ Verified tree (node_modules/.next omitted). After the tree: what each area contr
 | `mpesa.ts`, `webhook-auth.ts` | Daraja client, webhook signature verification | money path |
 | `rate-limit.ts` | in-memory sliding-window limiter | abuse control |
 | `ids.ts` | refCode/shareId/sixDigitCode generators | used everywhere |
-| `json.ts`, `format.ts`, `utils.ts`, `safe-storage.ts`, `client.ts` | parseJson; money/date/county constants; cn; guarded storage; fetch + hash router helpers | low risk |
+| `json.ts`, `src/shared/format.ts`, and `src/frontend/lib/{utils,safe-storage,client}.ts` | parseJson; money/date/county constants; cn; guarded storage; fetch + hash router helpers | low risk |
 | `storefront.ts` | public storefront payload builder | public surface |
-| `partners.ts` | partner categories/status helpers | low risk |
+| `src/shared/partners.ts` | partner categories/status helpers | low risk |
 | `totp.ts` | MFA implementation | security-sensitive |
-| `view-guard.ts` | frontend-only view gating (explicitly NOT the security boundary) | UX only |
+| `src/frontend/lib/view-guard.ts` | frontend-only view gating (explicitly NOT the security boundary) | UX only |
 
 ## 3.3 Which files control which parts of the website
 
 | Part of the site | Primary files |
 |---|---|
-| Route table & view gating | `src/app/page.tsx`, `src/lib/view-guard.ts`, `src/hooks/use-hash-route.ts`, `src/lib/client.ts` |
-| Header/footer/nav/mobile tabbar/command palette | `src/components/layout/app-shell.tsx`, `mobile-tabbar.tsx`, `command-palette.tsx` |
-| Sign-in / registration / MFA / demo catalog | `src/views/auth/index.tsx`, `src/components/auth/demo-accounts.tsx`, `src/app/api/auth/**` |
-| Marketplace search UX | `src/views/marketplace/index.tsx`, `src/components/marketplace/vehicle-card.tsx` |
-| Vehicle detail & engagement dialogs | `src/views/vehicle-detail/index.tsx`, `src/components/storefront/dialogs.tsx` |
-| Selling & listing assistant | `src/views/sell/index.tsx`, `src/components/seller/verification-panel.tsx`, `src/components/ai/listing-assistant.tsx` |
-| Seller dashboard | `src/views/seller-dashboard/index.tsx` |
-| DealerOS tabs | `src/views/dealer/index.tsx` (+ `branches/branch-manager.tsx`, `biz/memberships-manager.tsx`, `billing/promotions-section.tsx`, `components/messaging`) |
-| GarageOS tabs | `src/views/garage-dashboard/index.tsx` (+ storefront handover dialog) |
-| Custody / protection cockpit | `src/components/protection/vehicle-protection.tsx`, `src/app/api/custody/**` |
-| Supply storefront/catalogue | `src/views/supply/index.tsx`, `src/components/supply/**` |
-| Supplier portal | `src/views/supplier/index.tsx`, `src/components/supplier/**` |
-| Procurement | `src/views/procurement/index.tsx`, `src/components/procurement/**` |
-| Logistics | `src/views/logistics/index.tsx` |
-| My Garage + Vehicle Passport | `src/views/my-garage/index.tsx`, `src/app/api/mygarage/**` |
-| Account (all tabs) | `src/views/account/index.tsx`, `src/components/account/**`, `src/components/protection/**`, `src/components/loyalty/rewards-panel.tsx` |
-| Admin Control Center | `src/views/admin/index.tsx` + `src/views/admin/demo-tab.tsx`, `src/components/admin/**`, `src/app/api/admin/**` |
-| 3D Customizer | `src/views/customizer/index.tsx`, `src/components/customizer/*` |
-| Community | `src/views/community/index.tsx`, `src/app/api/community/**` |
-| Public content (about/FAQ/terms/privacy/safety) | `src/views/static/index.tsx`, `src/app/api/settings/**` |
+| Route table & view gating | `src/app/page.tsx`, `src/frontend/lib/view-guard.ts`, `src/frontend/hooks/use-hash-route.ts`, `src/frontend/lib/client.ts` |
+| Header/footer/nav/mobile tabbar/command palette | `src/frontend/components/layout/app-shell.tsx`, `mobile-tabbar.tsx`, `command-palette.tsx` |
+| Sign-in / registration / MFA / demo catalog | `src/frontend/views/auth/index.tsx`, `src/frontend/components/auth/demo-accounts.tsx`, `src/app/api/auth/**` |
+| Marketplace search UX | `src/frontend/views/marketplace/index.tsx`, `src/frontend/components/marketplace/vehicle-card.tsx` |
+| Vehicle detail & engagement dialogs | `src/frontend/views/vehicle-detail/index.tsx`, `src/frontend/components/storefront/dialogs.tsx` |
+| Selling & listing assistant | `src/frontend/views/sell/index.tsx`, `src/frontend/components/seller/verification-panel.tsx`, `src/frontend/components/ai/listing-assistant.tsx` |
+| Seller dashboard | `src/frontend/views/seller-dashboard/index.tsx` |
+| DealerOS tabs | `src/frontend/views/dealer/index.tsx` (+ `branches/branch-manager.tsx`, `biz/memberships-manager.tsx`, `billing/promotions-section.tsx`, `components/messaging`) |
+| GarageOS tabs | `src/frontend/views/garage-dashboard/index.tsx` (+ storefront handover dialog) |
+| Custody / protection cockpit | `src/frontend/components/protection/vehicle-protection.tsx`, `src/app/api/custody/**` |
+| Supply storefront/catalogue | `src/frontend/views/supply/index.tsx`, `src/frontend/components/supply/**` |
+| Supplier portal | `src/frontend/views/supplier/index.tsx`, `src/frontend/components/supplier/**` |
+| Procurement | `src/frontend/views/procurement/index.tsx`, `src/frontend/components/procurement/**` |
+| Logistics | `src/frontend/views/logistics/index.tsx` |
+| My Garage + Vehicle Passport | `src/frontend/views/my-garage/index.tsx`, `src/app/api/mygarage/**` |
+| Account (all tabs) | `src/frontend/views/account/index.tsx`, `src/frontend/components/account/**`, `src/frontend/components/protection/**`, `src/frontend/components/loyalty/rewards-panel.tsx` |
+| Admin Control Center | `src/frontend/views/admin/index.tsx` + `src/frontend/views/admin/demo-tab.tsx`, `src/frontend/components/admin/**`, `src/app/api/admin/**` |
+| 3D Customizer | `src/frontend/views/customizer/index.tsx`, `src/frontend/components/customizer/*` |
+| Community | `src/frontend/views/community/index.tsx`, `src/app/api/community/**` |
+| Public content (about/FAQ/terms/privacy/safety) | `src/frontend/views/static/index.tsx`, `src/app/api/settings/**` |
 
 ## 3.4 How to change a feature without breaking unrelated parts
 
