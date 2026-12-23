@@ -12,9 +12,10 @@ cannot grow until the kernel OOM-killer takes it down.
 import os
 import sys
 import time
+from pathlib import Path
 
-PROJECT = "/home/z/my-project"
-LOG = os.path.join(PROJECT, "dev.log")
+PROJECT = Path(__file__).resolve().parent.parent
+LOG = PROJECT / "dev.log"
 MAX_HEAP_MB = "1024"
 
 
