@@ -1,16 +1,14 @@
-import sqlite3
-
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from .categories import Categories, list_categories
-from .database import open_database
+from .categories import Categories, active_categories, list_categories
+from .database import DatabaseUnavailable, open_database
 
 app = FastAPI(title="CarMaze API", version="0.1.0")
 
 
-@app.exception_handler(sqlite3.Error)
-async def database_unavailable(request: Request, exc: sqlite3.Error):
+@app.exception_handler(DatabaseUnavailable)
+async def database_unavailable(request: Request, exc: DatabaseUnavailable):
     return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
 
 
@@ -24,9 +22,7 @@ def health():
 def ready():
     """Require the table and columns used by this service, even for an empty catalogue."""
     with open_database() as db:
-        db.execute(
-            "SELECT slug, name, parentSlug, sortOrder, active FROM ProductCategory LIMIT 0"
-        )
+        db.execute(active_categories.limit(0))
     return {"status": "ready"}
 
 

@@ -11,6 +11,17 @@ permissions:
 jobs:
   fastapi:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: carmaze_test
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d carmaze_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -27,5 +38,15 @@ jobs:
         run: |
           uv run --locked ruff format --check app tests
           uv run --locked ruff check app tests
+      - name: Prepare isolated PostgreSQL catalogue
+        env:
+          PGPASSWORD: ci-only
+        run: |
+          psql -X -h 127.0.0.1 -U postgres -d carmaze_test -v ON_ERROR_STOP=1 \
+            -f ../prisma/migrations-postgresql/0_init/migration.sql \
+            -f tests/catalogue.sql -f tests/reader.sql \
+            -c "ALTER ROLE catalogue_reader PASSWORD 'ci-reader';"
       - name: Test API and read-only database access
+        env:
+          TEST_POSTGRES_URL: postgresql://catalogue_reader:ci-reader@127.0.0.1:5432/carmaze_test
         run: uv run --locked pytest -q

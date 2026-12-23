@@ -1,7 +1,7 @@
 # CarMaze FastAPI pilot
 
 FastAPI runs alongside Next.js on loopback. The browser still calls Next.js on port 3000.
-The Python service can only read a local SQLite file. Prisma owns schema changes and seeding.
+The Python service reads SQLite or PostgreSQL through SQLAlchemy Core. Prisma owns schema changes and seeding.
 No public traffic, credentials, or production data need to move for this trial.
 
 ## Run both services
@@ -40,9 +40,33 @@ uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000
 | [GET /api/supply/categories](http://127.0.0.1:8000/api/supply/categories) | Active categories ordered by sort order and name. Database errors return 503. |
 | [Swagger UI](http://127.0.0.1:8000/docs) and [ReDoc](http://127.0.0.1:8000/redoc) | Explore the [OpenAPI schema](http://127.0.0.1:8000/openapi.json). |
 
+## PostgreSQL mode
+
+Configure exactly one database per process. For PostgreSQL, unset `CARMAZE_SQLITE_PATH` and
+set `CARMAZE_POSTGRES_URL` to a PostgreSQL connection URL supplied through the environment.
+Use a dedicated login with SELECT on `"ProductCategory"` and no write grants. The application
+also defaults PostgreSQL transactions to read-only. Restart Uvicorn after changing settings.
+The Next.js `DATABASE_URL` is deliberately ignored.
+
+For a local trial, use a **new disposable cluster** with the Prisma PostgreSQL migration applied.
+For example, with a local peer-authenticated role and a database named `carmaze_pilot`:
+
+```bash
+cd backend
+unset CARMAZE_SQLITE_PATH
+export CARMAZE_POSTGRES_URL="postgresql:///carmaze_pilot"
+uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+There is no automatic SQLite import. Comparing results requires equivalent catalogue rows.
+
 ## Verify the migration
 
-From `backend/`, run the same checks as CI. Tests use temporary files and require no running server.
+From `backend/`, run the checks below. SQLite uses temporary files. The PostgreSQL test skips unless
+`TEST_POSTGRES_URL` points to a separate test database with the four fixture rows.
+The [CI workflow](../.github/workflows/fastapi.yml) provisions PostgreSQL 16, applies the
+Prisma baseline, and loads [fixtures](tests/catalogue.sql) and a [test login](tests/reader.sql).
+Never run the fixture scripts on a shared cluster.
 
 ```bash
 uv run --locked ruff format --check app tests
@@ -72,7 +96,7 @@ PY
 
 ## Before switching traffic
 
-Keep the existing Next.js endpoint active until the PostgreSQL implementation is tested
-against migrated fixtures, including error responses and ordering. Keep a single migration
+Keep the existing Next.js endpoint active until staging tests confirm response ordering,
+error handling, and connection settings with pilot data. Keep a single migration
 owner. Authentication, payments, uploads and scheduled work remain in Next.js.
 Stopping Uvicorn with Ctrl+C ends this trial without changing the frontend.

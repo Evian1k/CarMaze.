@@ -1,14 +1,27 @@
+import os
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import DBAPIError
 
-from app.database import open_database
+from app.database import database_engine
 from app.main import app
 
 client = TestClient(app)
 CATEGORIES = "/api/supply/categories"
+
+
+@pytest.fixture(autouse=True)
+def isolated_settings(monkeypatch):
+    monkeypatch.delenv("CARMAZE_POSTGRES_URL", raising=False)
+    monkeypatch.delenv("CARMAZE_SQLITE_PATH", raising=False)
+    yield
+    if database_engine.cache_info().currsize:
+        database_engine().dispose()
+        database_engine.cache_clear()
 
 
 @pytest.fixture
@@ -41,19 +54,38 @@ def test_public_categories(database):
     with closing(sqlite3.connect(database)) as db:
         db.executescript("""
             CREATE TABLE ProductCategory (
-                slug TEXT, name TEXT, parentSlug TEXT, sortOrder INTEGER, active INTEGER
+                id TEXT, slug TEXT, name TEXT, parentSlug TEXT, sortOrder INTEGER, active INTEGER
             );
         """)
         assert client.get("/ready").status_code == 200
         assert client.get(CATEGORIES).json() == {"categories": []}
-        db.executescript("""
-            INSERT INTO ProductCategory VALUES
-                ('hidden', 'Hidden', NULL, 0, 0),
-                ('tyres', 'Tyres', 'wheels', 2, 1),
-                ('wheels', 'Wheels', NULL, 1, 1),
-                ('rims', 'Rims', 'wheels', 2, 1);
-        """)
+        db.executescript(Path(__file__).with_name("catalogue.sql").read_text())
+    assert_catalogue()
 
+
+@pytest.mark.parametrize(
+    "url", ["invalid", "sqlite:///unexpected.db", "postgresql://host:bad/db"]
+)
+def test_invalid_url(monkeypatch, url):
+    monkeypatch.setenv("CARMAZE_POSTGRES_URL", url)
+    assert client.get("/ready").status_code == 503
+
+
+def test_conflicting_settings(database, monkeypatch):
+    monkeypatch.setenv("CARMAZE_POSTGRES_URL", "postgresql://localhost/test")
+    assert client.get("/ready").status_code == 503
+
+
+def test_postgres_catalogue(monkeypatch):
+    url = os.getenv("TEST_POSTGRES_URL")
+    if not url:
+        pytest.skip("Set TEST_POSTGRES_URL to the migrated test fixture database")
+    monkeypatch.setenv("CARMAZE_POSTGRES_URL", url)
+    assert client.get("/ready").status_code == 200
+    assert_catalogue()
+
+
+def assert_catalogue():
     assert client.get(CATEGORIES).json() == {
         "categories": [
             {"slug": "wheels", "name": "Wheels", "parentSlug": None, "sortOrder": 1},
@@ -62,7 +94,7 @@ def test_public_categories(database):
         ]
     }
     with (
-        open_database() as db,
-        pytest.raises(sqlite3.OperationalError, match="readonly"),
+        database_engine().connect() as db,
+        pytest.raises(DBAPIError, match="readonly|read-only|permission denied"),
     ):
-        db.execute("DELETE FROM ProductCategory")
+        db.exec_driver_sql('DELETE FROM "ProductCategory" WHERE 1 = 0')
